@@ -1,8 +1,21 @@
 import { toBlob } from 'html-to-image';
+import { t } from './i18n';
 
 export function publicSite(): URL {
     const link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     return new URL(link?.href ?? window.location.href);
+}
+
+function normalizedPathname(site: URL): string {
+    return site.pathname.replace(/\/+$/, '');
+}
+
+export function publicSiteUrl(site: URL = publicSite()): string {
+    return `${site.origin}${normalizedPathname(site)}`;
+}
+
+export function publicSiteLabel(site: URL = publicSite()): string {
+    return `${site.host}${normalizedPathname(site)}`;
 }
 
 export async function captureSlide(node: HTMLElement): Promise<Blob> {
@@ -57,7 +70,7 @@ export async function shareSlide(
         const shareData: ShareData = {
             files: [file],
             title: `IMDb Wrapped ${year}`,
-            text: `My ${year} in cinema. Get yours at ${publicSite().origin} 🎬✨ #IMDbWrapped`,
+            text: t.shareText(year, publicSiteUrl()),
         };
 
         if (navigator.canShare?.(shareData) === false) {

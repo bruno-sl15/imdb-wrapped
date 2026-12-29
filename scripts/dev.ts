@@ -3,6 +3,10 @@ import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import index from "../index.html";
 
+if (process.env.TMDB_API_KEY && !process.env.BUN_PUBLIC_TMDB_API_KEY) {
+  process.env.BUN_PUBLIC_TMDB_API_KEY = process.env.TMDB_API_KEY;
+}
+
 const publicDir = path.join(import.meta.dir, "..", "public");
 
 // Serve real, unversioned public assets (e.g. /favicon.svg, /og-image.png)

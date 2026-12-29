@@ -14,8 +14,7 @@
     "typecheck": "bunx --bun tsc --noEmit",
     "lint": "bunx --bun eslint .",
     "test": "bun test",
-    "build": "bun run typecheck && bun scripts/build.ts",
-    "deploy": "bun run build && wrangler deploy --keep-vars"
+    "build": "bun run typecheck && bun scripts/build.ts"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
@@ -37,7 +36,6 @@
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
     "typescript": "~5.9.3",
-    "typescript-eslint": "^8.46.4",
-    "wrangler": "4.163.0"
+    "typescript-eslint": "^8.46.4"
   }
 }

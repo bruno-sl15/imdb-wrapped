@@ -1,4 +1,5 @@
 import type { IMDBRating } from './types'
+import { isMovieType, isValidUserRating } from './imdbParser'
 
 export function inYear(ratings: IMDBRating[], year: number) {
   return ratings.filter(r => r.DateRated.startsWith(year + '-'))
@@ -15,7 +16,7 @@ function frequencies(rows: IMDBRating[]) {
   return { counts, known }
 }
 
-// Compare shares, since the two years can contain very different numbers of ratings.
+// Compare shares, since the two years can contain very different numbers of check-ins.
 export function genreShift(current: IMDBRating[], baseline: IMDBRating[]) {
   const a = frequencies(current)
   const b = frequencies(baseline)
@@ -32,31 +33,87 @@ export function findRatings(rows: IMDBRating[], month: number | null, query: str
   const search = query.trim().toLowerCase()
   return rows.filter(row => {
     if (month != null && Number(row.DateRated.slice(5, 7)) !== month) return false
-    return !search || [row.Title, row.OriginalTitle ?? '', row.Directors, row.Genres].some(s => s.toLowerCase().includes(search))
-  }).sort((a,b) => {
-    if (sort === 'rating') return b.YourRating - a.YourRating || a.Title.localeCompare(b.Title)
-    if (sort === 'gap') {
-      const gap = (r: IMDBRating) => r.IMDbRating ? Math.abs(r.YourRating - r.IMDbRating) : -1
-      return gap(b) - gap(a)
+    return !search || [
+      row.Title,
+      row.OriginalTitle ?? '',
+      row.SeriesTitle ?? '',
+      row.EpisodeTitle ?? '',
+      row.Directors,
+      row.Genres,
+    ].some(s => s.toLowerCase().includes(search))
+  }).sort((a, b) => {
+    if (sort === 'rating') {
+      const ra = a.YourRating ?? -1
+      const rb = b.YourRating ?? -1
+      return rb - ra || (b.IMDbRating || 0) - (a.IMDbRating || 0) || a.Title.localeCompare(b.Title)
     }
-    return b.DateRated.localeCompare(a.DateRated)
+    if (sort === 'imdb') {
+      return (b.IMDbRating || 0) - (a.IMDbRating || 0) || a.Title.localeCompare(b.Title)
+    }
+    if (sort === 'runtime') {
+      return (b.Runtime || 0) - (a.Runtime || 0) || a.Title.localeCompare(b.Title)
+    }
+    return b.DateRated.localeCompare(a.DateRated) || a.Title.localeCompare(b.Title)
   })
 }
 
-// Use only shared observations. A missing IMDb score must exclude that title
-// from both means, or a change in metadata coverage can look like a taste shift.
-export function pairedHistory(ratings: IMDBRating[]) {
-  const annual = new Map<number, {count: number; mine: number; imdb: number}>()
-  for (const r of ratings) {
-    if (!r.IMDbRating) continue
-    const year = Number(r.DateRated.slice(0,4))
-    const totals = annual.get(year) ?? {count: 0, mine: 0, imdb: 0}
-    totals.count++
-    totals.mine += r.YourRating
-    totals.imdb += r.IMDbRating
+export interface AnnualHistoryPoint {
+  year: number
+  total: number
+  movies: number
+  episodes: number
+  other: number
+  runtime: number
+  ratedCount: number
+  avgMine: number
+  avgImdb: number
+}
+
+export function annualHistory(checkins: IMDBRating[]): AnnualHistoryPoint[] {
+  const annual = new Map<number, {
+    total: number
+    movies: number
+    episodes: number
+    other: number
+    runtime: number
+    ratedCount: number
+    mineSum: number
+    imdbCount: number
+    imdbSum: number
+  }>()
+
+  for (const r of checkins) {
+    const year = Number(r.DateRated.slice(0, 4))
+    if (!Number.isInteger(year) || year <= 0) continue
+    const totals = annual.get(year) ?? {
+      total: 0, movies: 0, episodes: 0, other: 0, runtime: 0,
+      ratedCount: 0, mineSum: 0, imdbCount: 0, imdbSum: 0,
+    }
+    totals.total++
+    if (isMovieType(r.TitleType)) totals.movies++
+    else if (r.IsEpisode) totals.episodes++
+    else totals.other++
+    if (r.Runtime > 0) totals.runtime += r.Runtime
+    if (isValidUserRating(r.YourRating)) {
+      totals.ratedCount++
+      totals.mineSum += r.YourRating
+    }
+    if (r.IMDbRating > 0) {
+      totals.imdbCount++
+      totals.imdbSum += r.IMDbRating
+    }
     annual.set(year, totals)
   }
-  return Array.from(annual, ([year, {count, mine, imdb}]) => ({
-    year, count, mine: mine / count, imdb: imdb / count, gap: (mine - imdb) / count,
-  })).sort((a,b) => a.year - b.year)
+
+  return Array.from(annual, ([year, t]) => ({
+    year,
+    total: t.total,
+    movies: t.movies,
+    episodes: t.episodes,
+    other: t.other,
+    runtime: t.runtime,
+    ratedCount: t.ratedCount,
+    avgMine: t.ratedCount > 0 ? t.mineSum / t.ratedCount : 0,
+    avgImdb: t.imdbCount > 0 ? t.imdbSum / t.imdbCount : 0,
+  })).sort((a, b) => a.year - b.year)
 }

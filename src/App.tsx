@@ -2,31 +2,36 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Landing } from './components/Landing'
 import { Wrapped } from './components/Wrapped'
 import { demoCSV } from './demo'
-import { getRatingYears, getWrappedData, parseIMDBCSV } from './imdbParser'
+import { locale, t } from './i18n'
+import { applyTitleMode, getRatingYears, getWrappedData, parseIMDBCSV } from './imdbParser'
 import { fetchMovieMetadata, getTMDBApiKey } from './tmdb'
 import type { IMDBRating, MovieMetadata, WrappedData } from './types'
 
 const TMDB_CONCURRENCY = 4
 
-// Content-level validation with actionable messages: distinguishes a
-// non-CSV file, an IMDb watchlist export (no "Your Rating" / "Date Rated"
-// columns) and a ratings export that is missing the columns we need.
+// Content-level validation with actionable messages: supports IMDb check-ins /
+// list exports (Const + Created) as well as ratings exports (Const + Date Rated).
 const validateCSV = (text: string): string | null => {
   if (text.trim() === '') {
-    return 'The file is empty. Export your ratings from imdb.com/exports and upload the resulting ratings.csv.'
+    return t.validation.empty
   }
   if (text.includes('\u0000') || /^\s*</.test(text)) {
-    return "This doesn't look like a CSV file. Upload the ratings.csv you downloaded from imdb.com/exports."
+    return t.validation.notCsv
   }
   const header = text.trimStart().slice(0, 1024).split(/\r?\n/, 1)[0].toLowerCase().replace(/[\s_]/g, '')
   if (!header.includes(',')) {
-    return "This doesn't look like a CSV file. Upload the ratings.csv you downloaded from imdb.com/exports."
+    return t.validation.notCsv
   }
-  if (!header.includes('yourrating') || !header.includes('daterated')) {
-    if (header.includes('const') && (header.includes('created') || header.includes('modified'))) {
-      return 'This looks like your IMDb watchlist export, not your ratings. Go to imdb.com/exports and download "Your ratings" (ratings.csv), not your watchlist.'
-    }
-    return 'This CSV is missing the "Your Rating" and "Date Rated" columns. Make sure it is the ratings export from imdb.com/exports.'
+  const hasId = header.includes('const') || header.includes('titleid') || header.includes('imdbid')
+  const hasDate =
+    header.includes('created') ||
+    header.includes('checkindate') ||
+    header.includes('dateadded') ||
+    header.includes('daterated') ||
+    header.includes('yourratingdate') ||
+    header.includes('rateddate')
+  if (!hasId || !hasDate) {
+    return t.validation.missingCols
   }
   return null
 }
@@ -35,7 +40,7 @@ const validateCSV = (text: string): string | null => {
 const neededIds = (data: WrappedData): string[] => {
   const titles = [
     ...data.topRatedMovies,
-    ...data.lowestRatedMovies,
+    ...data.acclaimedTitles,
     ...data.contrarianMovies.map((entry) => entry.movie),
   ]
   return [...new Set(titles.map((title) => title?.const).filter((id): id is string => Boolean(id)))]
@@ -51,11 +56,16 @@ function App() {
   const [busy, setBusy] = useState(false)
   const [metadata, setMetadata] = useState<Record<string, MovieMetadata>>({})
 
+  useEffect(() => {
+    document.documentElement.lang = locale === 'pt' ? 'pt-BR' : 'en'
+    document.title = t.pageTitle
+  }, [])
+
   const formats = useMemo(() => Array.from(new Set(ratings?.map(r => r.TitleType).filter(Boolean))).sort(), [ratings])
   const hasOriginals = useMemo(() => ratings?.some(r => r.OriginalTitle && r.OriginalTitle !== r.Title), [ratings])
   const selected = useMemo(() => {
     const rows = ratings?.filter(r => !format || r.TitleType === format) ?? []
-    return original ? rows.map(r => ({...r, Title: r.OriginalTitle || r.Title})) : rows
+    return applyTitleMode(rows, original)
   }, [ratings, format, original])
   const years = useMemo(() => getRatingYears(selected), [selected])
   const selectedYear = years.includes(year) ? year : years[0]
@@ -82,11 +92,7 @@ function App() {
       const parsed = parseIMDBCSV(text.trimStart())
       const parsedYears = getRatingYears(parsed)
       if (parsedYears.length === 0) {
-        setError(
-          isDemo
-            ? 'The demo data failed to load.'
-            : 'No valid ratings found. Each row needs a title ID (e.g. tt0111161), your rating (1-10) and a rating date.',
-        )
+        setError(isDemo ? t.validation.demoFailed : t.validation.noValidRows)
         return
       }
       setRatings(parsed)
@@ -104,7 +110,7 @@ function App() {
     try {
       loadRatings(await file.text(), false)
     } catch {
-      setError('Could not read the file. Please re-download your ratings export from imdb.com/exports and try again.')
+      setError(t.validation.readFailed)
     } finally {
       setBusy(false)
     }

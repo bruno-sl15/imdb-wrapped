@@ -4,13 +4,17 @@ const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 const TMDB_POSTER_BASE_URL = 'https://image.tmdb.org/t/p/w500';
 const TMDB_BACKDROP_BASE_URL = 'https://image.tmdb.org/t/p/original';
 
-// The client-side key is configured in index.html.
+// The client-side key is configured in index.html (injected at build time)
+// or via TMDB_API_KEY in .env during local development.
 export const getTMDBApiKey = (): string => {
-    if (typeof document === 'undefined') return '';
-    const content = document
-        .querySelector<HTMLMetaElement>('meta[name="tmdb-api-key"]')
-        ?.content;
-    return typeof content === 'string' ? content.trim() : '';
+    if (typeof document !== 'undefined') {
+        const content = document
+            .querySelector<HTMLMetaElement>('meta[name="tmdb-api-key"]')
+            ?.content?.trim();
+        if (content) return content;
+    }
+    const devKey = typeof process !== 'undefined' ? process.env.BUN_PUBLIC_TMDB_API_KEY : undefined;
+    return typeof devKey === 'string' ? devKey.trim() : '';
 };
 
 // Returns null on any failure (including aborts): the UI falls back to the

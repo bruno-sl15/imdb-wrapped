@@ -13,6 +13,7 @@ const result = await Bun.build({
   target: "browser",
   define: {
     "process.env.NODE_ENV": JSON.stringify("production"),
+    "process.env.BUN_PUBLIC_TMDB_API_KEY": JSON.stringify(""),
   },
 });
 
@@ -27,7 +28,15 @@ const { createElement } = await import("react");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { Landing } = await import("../src/components/Landing");
 const html = Bun.file(path.join(outdir, "index.html"));
-const page = await html.text();
+let page = await html.text();
+const tmdbApiKey = process.env.TMDB_API_KEY?.trim();
+if (tmdbApiKey) {
+  const escaped = tmdbApiKey.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  page = page.replace(
+    /<meta\s+name=["']tmdb-api-key["']\s+content=["'][^"']*["']\s*\/?>/i,
+    () => `<meta name="tmdb-api-key" content="${escaped}" />`,
+  );
+}
 const landing = renderToStaticMarkup(createElement(Landing, {
   onDemo() {}, onFile() {}, busy: false, error: "",
   postersAvailable: /<meta\s+name=["']tmdb-api-key["']\s+content=["'][^"']+["']/i.test(page),

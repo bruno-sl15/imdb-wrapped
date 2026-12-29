@@ -71,11 +71,16 @@
   flex: 1;
   display: grid;
   place-items: center;
-  font-size: 11px;
+  padding: 0 10px;
+  font-size: 10.5px;
   line-height: 1;
   color: var(--paper);
-  letter-spacing: .12em;
+  letter-spacing: .06em;
   font-weight: 650;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .tap-zones { position: absolute; inset: 0; display: flex; }
 .tap-zones > div { width: 50%; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -106,14 +111,15 @@
 .verdict { font-weight: 600; font-size: 5.5cqw; }
 .summary-stats {
   display: flex;
-  gap: 8cqw;
+  gap: 5.5cqw;
   border-block: .5cqw solid currentColor;
   margin: 7cqw 0;
   padding: 5cqw 0;
   font-size: 3.8cqw;
   font-weight: 600;
 }
-.summary-stats div { min-width: 0; }
+.summary-stats div { min-width: 0; white-space: nowrap; }
+.summary-stats div:last-child { flex: 1; }
 .summary-stats b { display: block; font-size: 7cqw; line-height: 1.3; letter-spacing: -.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .summary h3 { font-weight: 800; font-size: 3.7cqw; text-transform: uppercase; letter-spacing: .16em; margin-bottom: 2cqw; }
 .summary li { font-size: 5cqw; padding: 1.6cqw 0; font-weight: 700; }

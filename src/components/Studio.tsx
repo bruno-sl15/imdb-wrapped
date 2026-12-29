@@ -1,19 +1,57 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Download, Printer, RotateCcw } from 'lucide-react'
-import { editions, paintPrint } from '../prints'
+import { t } from '../i18n'
+import { editions, paintPrint, type PosterLineupItem } from '../prints'
 import { downloadSlide } from '../share'
 import type { IMDBRating, WrappedData } from '../types'
 
-export function Studio({ data, rows, active }: {data: WrappedData; rows: IMDBRating[]; active: boolean}) {
+interface PosterOption extends PosterLineupItem {
+  id: string
+  year: number
+}
+
+function buildPosterOptions(rows: IMDBRating[]): PosterOption[] {
+  const map = new Map<string, PosterOption>()
+  for (const r of rows) {
+    if (r.IsEpisode && r.SeriesTitle) {
+      const id = `series:${r.SeriesTitle.toLowerCase()}`
+      if (!map.has(id)) map.set(id, { id, title: r.SeriesTitle, year: r.Year })
+    } else {
+      const id = r.const
+      if (!map.has(id)) map.set(id, { id, title: r.Title || r.const, year: r.Year })
+    }
+  }
+  return [...map.values()].sort((a, b) => a.title.localeCompare(b.title))
+}
+
+function optionIdFor(item: IMDBRating): string {
+  return item.IsEpisode && item.SeriesTitle ? `series:${item.SeriesTitle.toLowerCase()}` : item.const
+}
+
+export function Studio({ data, rows, active }: { data: WrappedData; rows: IMDBRating[]; active: boolean }) {
+  const s = t.studio
   const [edition, setEdition] = useState(editions[0])
   const [credit, setCredit] = useState('')
   const [stats, setStats] = useState(true)
-  const initial = data.topRatedMovies.slice(0, 3).map(r => r.const)
+
+  const options = useMemo(() => buildPosterOptions(rows), [rows])
+  const initial = useMemo(() => {
+    const ids = data.featuredTitles.slice(0, 3).map(optionIdFor)
+    const unique = [...new Set(ids)].filter(id => options.some(o => o.id === id))
+    for (const opt of options) {
+      if (unique.length >= 3) break
+      if (!unique.includes(opt.id)) unique.push(opt.id)
+    }
+    return unique
+  }, [data.featuredTitles, options])
+
   const [selected, setSelected] = useState(initial)
-  const lineup = useMemo(() => selected.map(id => rows.find(m => m.const === id)!), [rows, selected])
+  const lineup = useMemo(
+    () => selected.map(id => options.find(m => m.id === id)).filter((m): m is PosterOption => Boolean(m)),
+    [options, selected],
+  )
   const [status, setStatus] = useState<'ready' | 'error' | 'loading'>('loading')
   const canvas = useRef<HTMLCanvasElement>(null)
-  const options = useMemo(() => [...rows].sort((a,b) => a.Title.localeCompare(b.Title)), [rows])
 
   useEffect(() => {
     if (!active) return
@@ -43,53 +81,53 @@ export function Studio({ data, rows, active }: {data: WrappedData; rows: IMDBRat
   return (
     <section className="wide studio" hidden={!active}>
       <div className="studio-controls">
-        <h1>Poster studio<span>.</span></h1>
-        <p>Pick the artwork and choose which titles get top billing.</p>
+        <h1>{s.heading}<span>.</span></h1>
+        <p>{s.subtitle}</p>
         <fieldset>
-          <legend>Artwork</legend>
+          <legend>{s.artwork}</legend>
           <div className="editions">
-            {editions.map(option =>
+            {editions.map((option, idx) => (
               <button key={option.title} aria-pressed={option === edition} onClick={() => {
                 if (option !== edition) { setStatus('loading'); setEdition(option) }
               }}>
-                <img src={option.src} alt=""/>{option.title}
+                <img src={option.src} alt=""/>{s.editions[idx] ?? option.title}
                 {option === edition && <Check size={16}/>}
               </button>
-            )}
+            ))}
           </div>
         </fieldset>
-        <label className="studio-field"><span className="field-title">Opening credit</span>
-          <input placeholder="Your name (optional)" maxLength={28} value={credit}
+        <label className="studio-field"><span className="field-title">{s.openingCredit}</span>
+          <input placeholder={s.creditPlaceholder} maxLength={28} value={credit}
             onChange={e => { setStatus('loading'); setCredit(e.target.value) }}/>
         </label>
         <fieldset>
-          <legend>Your selection</legend>
+          <legend>{s.yourSelection}</legend>
           {lineup.map((item, i) => (
             <label className="lineup" key={i}>
-              <span>0{i+1}</span>
-              <select aria-label={'Favorite ' + (i+1)} value={item.const} onChange={e => {
+              <span>0{i + 1}</span>
+              <select aria-label={s.favoriteAria(i + 1)} value={item.id} onChange={e => {
                 const other = e.target.value
                 setStatus('loading')
-                setSelected(selected.map(id => id === item.const ? other : id === other ? item.const : id))
+                setSelected(selected.map(id => id === item.id ? other : id === other ? item.id : id))
               }}>
-                {options.map(m => <option key={m.const} value={m.const}>{m.Title}{m.Year ? ' (' + m.Year + ')' : ''}</option>)}
+                {options.map(m => <option key={m.id} value={m.id}>{m.title}{m.year ? ' (' + m.year + ')' : ''}</option>)}
               </select>
             </label>
           ))}
         </fieldset>
         <label className="stats-choice"><input type="checkbox" checked={stats}
-          onChange={e => { setStatus('loading'); setStats(e.target.checked) }}/>Include my rating statistics</label>
+          onChange={e => { setStatus('loading'); setStats(e.target.checked) }}/>{s.includeStats}</label>
         <button className="reset-print" onClick={() => {
           setStatus('loading'); setCredit(''); setStats(true); setEdition(editions[0]); setSelected(initial)
-        }}><RotateCcw size={15}/>Reset poster</button>
+        }}><RotateCcw size={15}/>{s.resetPoster}</button>
       </div>
       <div className="studio-sheet">
-        <canvas ref={canvas} aria-label={data.year + ' poster featuring ' + lineup.map(m => m.Title).join(', ')}/>
+        <canvas ref={canvas} aria-label={data.year + ' poster featuring ' + lineup.map(m => m.title).join(', ')}/>
         <div className="print-actions">
-          <button className="action primary" onClick={download} disabled={status !== 'ready'}><Download size={18}/>Save poster</button>
-          <button className="action secondary" onClick={() => window.print()} disabled={status !== 'ready'}><Printer size={18}/>Print / PDF</button>
+          <button className="action primary" onClick={download} disabled={status !== 'ready'}><Download size={18}/>{s.savePoster}</button>
+          <button className="action secondary" onClick={() => window.print()} disabled={status !== 'ready'}><Printer size={18}/>{s.printPdf}</button>
         </div>
-        {status === 'error' ? <p role="alert">Could not render. Try another print.</p> : <p>2480 × 3508 PNG · A4 at 300 ppi</p>}
+        {status === 'error' ? <p role="alert">{s.renderError}</p> : <p>{s.spec}</p>}
       </div>
     </section>
   )

@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUpRight, Clapperboard, Github, Heart, LockKeyhole, Play
 import { Appearance } from './Appearance'
 import { Poster } from './Poster'
 import { demoCSV } from '../demo'
+import { t } from '../i18n'
 import { getWrappedData, parseIMDBCSV } from '../imdbParser'
 
 interface LandingProps {
@@ -34,22 +35,22 @@ export function Landing({ onFile, onDemo, busy, error, postersAvailable }: Landi
         if (file && !busy) onFile(file)
       }}
     >
-      {dragging && <div className="drop-hint"><Upload size={42}/>Drop your ratings CSV here</div>}
+      {dragging && <div className="drop-hint"><Upload size={42}/>{t.dropHint}</div>}
       <header className="masthead page-width">
         <div className="wordmark"><Clapperboard aria-hidden size={28} strokeWidth={2.4}/>IMDb Wrapped</div>
         <nav aria-label="Main">
-          <a href="#guide">How it works <ArrowDown size={15}/></a>
+          <a href="#guide">{t.howItWorks} <ArrowDown size={15}/></a>
           <Appearance/>
-          <a href="https://github.com/eamag/imdb_wrapped" aria-label="Source on GitHub" title="Source on GitHub"><Github size={21}/></a>
+          <a href="https://github.com/bruno-sl15/imdb-wrapped" aria-label={t.sourceOnGithub} title={t.sourceOnGithub}><Github size={21}/></a>
         </nav>
       </header>
       <main className="page-width">
         <section className="hero">
           <div className="pitch">
-            <h1>Your year<br/><span>in movies.</span></h1>
-            <p className="dek">Turn your IMDb ratings into a story. See how your taste changed, then make a movie poster starring your favorites.</p>
+            <h1>{t.heroLine1}<br/><span>{t.heroLine2}</span></h1>
+            <p className="dek">{t.heroDek}</p>
             <div className="actions">
-              <input hidden ref={input} type="file" accept=".csv,text/csv" aria-label="IMDb ratings CSV"
+              <input hidden ref={input} type="file" accept=".csv,text/csv" aria-label={t.chooseCsv}
                 onChange={event => {
                   const file = event.target.files?.[0]
                   event.target.value = ''
@@ -57,51 +58,51 @@ export function Landing({ onFile, onDemo, busy, error, postersAvailable }: Landi
                 }}
               />
               <button disabled={busy} className="action primary" onClick={() => input.current?.click()}>
-                <Upload size={19} strokeWidth={2.4}/>{busy ? 'Reading file…' : 'Choose ratings CSV'}
+                <Upload size={19} strokeWidth={2.4}/>{busy ? t.readingFile : t.chooseCsv}
               </button>
               <button disabled={busy} className="action secondary" onClick={onDemo}>
-                <Play size={16} fill="currentColor"/>Try demo
+                <Play size={16} fill="currentColor"/>{t.tryDemo}
               </button>
             </div>
             {error && <p role="alert" className="notice">{error}</p>}
-            <p className="privacy"><LockKeyhole size={15}/>Your file stays on this device. No sign-up.</p>
-            {postersAvailable && <p className="poster-privacy">Featured IMDb title IDs are sent to TMDB to load posters.</p>}
+            <p className="privacy"><LockKeyhole size={15}/>{t.privacy}</p>
+            {postersAvailable && <p className="poster-privacy">{t.posterPrivacy}</p>}
           </div>
-          {sample && <button className="poster-stack" aria-label="Play the sample recap" onClick={onDemo} disabled={busy}>
+          {sample && <button className="poster-stack" aria-label={t.playSample} onClick={onDemo} disabled={busy}>
             <span className="back-print" aria-hidden="true"/>
             <span className="film-strip" aria-hidden="true"/>
             <Poster data={sample}/>
           </button>}
         </section>
         <section id="guide" aria-labelledby="guide-heading">
-          <h2 id="guide-heading">How it works</h2>
+          <h2 id="guide-heading">{t.howItWorks}</h2>
           <ol className="steps">
             <li>
-              <h3>Export your ratings</h3>
-              <p>On <a href="https://www.imdb.com/" target="_blank" rel="noreferrer">IMDb <ArrowUpRight/></a>, open your profile menu, choose <b>Your Ratings</b> and click <b>Export</b> at the top right.</p>
+              <h3>{t.step1Title}</h3>
+              <p>{t.step1Before}<a href="https://www.imdb.com/" target="_blank" rel="noreferrer">IMDb <ArrowUpRight/></a>{t.step1Mid}<b>{t.step1Bold1}</b>{t.step1Mid2}<b>{t.step1Bold2}</b>{t.step1After}</p>
             </li>
             <li>
-              <h3>Choose a year</h3>
-              <p>Download the CSV from <a href="https://www.imdb.com/exports/" target="_blank" rel="noreferrer">Exports <ArrowUpRight/></a> and drop it here. Switch between years in the same file.</p>
+              <h3>{t.step2Title}</h3>
+              <p>{t.step2Before}<a href="https://www.imdb.com/exports/" target="_blank" rel="noreferrer">{t.step2Link} <ArrowUpRight/></a>{t.step2After}</p>
             </li>
             <li>
-              <h3>Share your recap</h3>
-              <p>Compare years, share a slide or design a printable poster with your name in the credits.</p>
+              <h3>{t.step3Title}</h3>
+              <p>{t.step3Text}</p>
             </li>
           </ol>
         </section>
       </main>
       <footer className="page-width credits">
-        <p>Made by <a href="https://eamag.me/">eamag</a>. An independent fan project, unaffiliated with IMDb.</p>
-        <a href="https://eamag.me/2025/recaps-list">More year-end recaps <ArrowUpRight size={15}/></a>
+        <p>{t.madeBy} <a href="https://eamag.me/">eamag</a>. {t.fanProject}</p>
+        <a href="https://eamag.me/2025/recaps-list">{t.moreRecaps} <ArrowUpRight size={15}/></a>
         <a className="sponsor" href="https://github.com/sponsors/eamag" target="_blank" rel="noopener noreferrer">
-          <Heart size={15} fill="currentColor" aria-hidden="true"/>Sponsor on GitHub
+          <Heart size={15} fill="currentColor" aria-hidden="true"/>{t.sponsor}
         </a>
         {postersAvailable && <div className="tmdb-credit">
           <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">
             <img src="./tmdb.svg" width="45" height="33" alt="TMDB"/>
           </a>
-          <p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+          <p>{t.tmdbCredit}</p>
         </div>}
       </footer>
     </div>

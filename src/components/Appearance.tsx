@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from 'react'
 import { ChevronDown, Monitor, Moon, Sun } from 'lucide-react'
+import { t } from '../i18n'
 
 const choices = { Auto: Monitor, Light: Sun, Dark: Moon }
 type Choice = keyof typeof choices
@@ -29,14 +30,16 @@ export function Appearance() {
   }, [choice])
 
   return (
-    <label className="appearance" title="Color theme">
-      <Icon size={17}/><span>{choice}</span><ChevronDown size={14}/>
-      <select aria-label="Color theme" value={choice} onChange={event => {
+    <label className="appearance" title={t.themeLabel}>
+      <Icon size={17}/><span>{t.themeChoices[choice]}</span><ChevronDown size={14}/>
+      <select aria-label={t.themeLabel} value={choice} onChange={event => {
         const value = event.target.value as Choice
         setChoice(value)
         try { localStorage.setItem('appearance', value) } catch { /* Continue in memory. */ }
       }}>
-        {Object.keys(choices).map(option => <option key={option}>{option}</option>)}
+        {(Object.keys(choices) as Choice[]).map(option =>
+          <option key={option} value={option}>{t.themeChoices[option]}</option>
+        )}
       </select>
     </label>
   )

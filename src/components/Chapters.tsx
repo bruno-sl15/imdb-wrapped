@@ -2,68 +2,231 @@ import { Star } from 'lucide-react'
 import { Ranking, List, Columns } from './slides/Charts'
 import type { ReactNode } from 'react'
 import type { MovieMetadata, WrappedData } from '../types'
+import {
+  formatMonth,
+  formatRuntime,
+  formatShortDate,
+  formatTitleType,
+  formatWeekday,
+  orderedMonths,
+  orderedWeekdays,
+  t,
+} from '../i18n'
 import { Poster } from './Poster'
 import { Summary } from './slides/Summary'
 
 type Posters = Record<string, MovieMetadata>
 
 export function chapters(data: WrappedData, metadata: Posters) {
-  const { year, contrarianMovies, lowestRatedMovies, topRatedMovies, topGenres, topDirectors, mediaDiet,
-    totalTitles, averageRating, activeDay, totalRuntime, oldestTitle, newestTitle } = data
-  const slides = [{name: 'Cover', view: <div className="story-cover"><Poster data={data}/></div>}]
+  const {
+    year,
+    contrarianMovies,
+    topRatedMovies,
+    acclaimedTitles,
+    topSeries,
+    topSeriesBinge,
+    topGenres,
+    topDirectors,
+    mediaDiet,
+    totalTitles,
+    ratedCount,
+    moviesCount,
+    moviesRuntime,
+    episodesCount,
+    episodesRuntime,
+    uniqueSeriesCount,
+    rewatchCount,
+    sameYearReleasesCount,
+    activeDay,
+    weekendShare,
+    totalRuntime,
+    oldestTitle,
+    newestTitle,
+    bingeStreak,
+  } = data
+
+  const c = t.chapters
+  const slides: Array<{ name: string; view: ReactNode }> = [
+    { name: c.cover, view: <div className="story-cover"><Poster data={data}/></div> },
+  ]
+
   const add = (name: string, tone: string, title: string, content: ReactNode, caption: string) => {
-    slides.push({ name, view:
-      <article className={'chapter ' + tone}>
-        <div className="chapter-top"><span>{year} / {name}</span><Star fill="currentColor"/></div>
-        <h2>{title}</h2>
-        <div className="chapter-main">{content}</div>
-        <p>{caption}</p>
-      </article>
+    slides.push({
+      name,
+      view: (
+        <article className={'chapter ' + tone}>
+          <div className="chapter-top"><span>{year} / {name}</span><Star fill="currentColor"/></div>
+          <h2>{title}</h2>
+          <div className="chapter-main">{content}</div>
+          <p>{caption}</p>
+        </article>
+      ),
     })
   }
-  const count = (n: number) => n + (n === 1 ? ' title' : ' titles')
-  add('Stats', 'teal', 'The numbers',
-    <div className="big-number"><b>{totalTitles}</b> {totalTitles === 1 ? 'title rated' : 'titles rated'}
-      {totalRuntime > 0 && <strong>{Math.floor(totalRuntime / 60)}h {totalRuntime % 60}m of listed runtime</strong>}
-    </div>, activeDay.day + ' was your busiest day of the week. You rated ' + count(activeDay.count) + ' on ' + activeDay.day + 's.')
-  add('Favorites', 'rust', 'Top billing', <Ranking movies={topRatedMovies} metadata={metadata}/>,
-    'Your highest ratings, with ties broken by IMDb score.')
-  const low = lowestRatedMovies.filter(movie => movie.YourRating < averageRating)
-  if (low.length) add('Lowest ratings', 'plum', 'Less your thing', <Ranking movies={low} metadata={metadata}/>,
-    'Your lowest scores below your own average of ' + averageRating.toFixed(1) + '.')
-  for (const above of [true, false]) {
-    const movies = contrarianMovies.filter(row => above ? row.diff > 0 : row.diff < 0).map(row => row.movie)
-    if (!movies.length) continue
-    add(above ? 'Underrated' : 'Overrated', above ? 'blue' : 'rust', above ? 'You liked it more' : 'You liked it less',
-      <Ranking movies={movies} metadata={metadata} compare/>, 'Your score on the right. The gap below each title compares it with the IMDb average.')
+
+  const breakdown = c.statsBreakdown(moviesCount, episodesCount, uniqueSeriesCount, rewatchCount)
+  const activeDayLabel = formatWeekday(activeDay.day).full
+  add(
+    c.stats,
+    'teal',
+    c.statsTitle,
+    <div className="big-number">
+      <b>{totalTitles}</b>
+      {t.checkinsWord(totalTitles)}
+      {totalRuntime > 0 && <strong>{c.statsRuntime(formatRuntime(totalRuntime))}</strong>}
+      {breakdown && <strong>{breakdown}</strong>}
+    </div>,
+    c.statsCaption(activeDayLabel, activeDay.count),
+  )
+
+  if (mediaDiet.some((row) => row.type !== 'Unknown')) {
+    const topFormat = formatTitleType(mediaDiet[0].type)
+    add(
+      c.formats,
+      'honey',
+      c.formatsTitle,
+      <List entries={mediaDiet.map((item) => ({ label: formatTitleType(item.type), count: item.count }))}/>,
+      c.formatsCaption(mediaDiet[0].count, topFormat, moviesRuntime, episodesRuntime),
+    )
   }
-  add('Persona', 'honey', data.ratingPersona,
-    <div className="big-number"><b>{averageRating.toFixed(1)}</b>average out of 10</div>,
-    'You gave ' + count(data.ratingsDistribution[10] ?? 0) + ' a perfect ten.')
-  if (mediaDiet.some(row => row.type !== 'Unknown')) add('Formats', 'teal', 'On your screen',
-    <List entries={mediaDiet.map(item => ({label: item.type, count: item.count}))}/>,
-    count(mediaDiet[0].count) + ' in your most rated format.')
-  if (topDirectors.length) add('Directors', 'blue', 'Behind the lens',
-    <List entries={topDirectors.map(d => ({label: d.name, count: d.count}))}/>,
-    'Each credited director gets a count, including co-directors.')
-  if (topGenres.length) add('Genres', 'rust', 'In the mix',
-    <List entries={topGenres.map(g => ({label: g.genre, count: g.count}))}/>,
-    'A title can count toward more than one genre.')
-  const decades = Object.entries(data.decadeDistribution).map(([label, count]) => ({label, count})).sort((a,b) => b.count - a.count)
-  if (decades.length) add('Decades', 'plum', 'Out of time', <List entries={decades}/>,
-    'The release decades that showed up most in your ratings.')
-  const months = Object.entries(data.monthlyStats)
-  const [peak, volume] = months.reduce((a,b) => a[1] >= b[1] ? a : b)
-  add('Months', 'blue', peak, <Columns entries={months.map(([name,count]) => ({label: name.slice(0, 3), count}))}/>,
-    'You rated ' + count(volume) + ' in ' + peak + ', a high for the year.')
+
+  if (topSeries.length > 0) {
+    const leader = topSeries[0]
+    add(
+      c.topSeries,
+      'plum',
+      c.topSeriesTitle,
+      <List entries={topSeries.map((s) => ({ label: s.series, count: s.episodes }))}/>,
+      c.topSeriesCaption(topSeries.length, leader.series, leader.episodes, leader.runtime),
+    )
+  }
+
+  if (bingeStreak.count >= 2) {
+    const formattedDate = formatShortDate(bingeStreak.date)
+    const caption = topSeriesBinge
+      ? c.bingeCaptionSeries(topSeriesBinge.series, topSeriesBinge.count, formatShortDate(topSeriesBinge.date))
+      : c.bingeCaptionDefault(formattedDate, bingeStreak.count)
+    add(
+      c.binge,
+      'blue',
+      c.bingeTitle,
+      <div className="big-number">
+        <b>{bingeStreak.count}</b>
+        {c.bingeUnit}
+        <strong>{c.bingeDateRuntime(formattedDate, bingeStreak.runtime)}</strong>
+      </div>,
+      caption,
+    )
+  }
+
+  if (topRatedMovies.length > 0) {
+    add(
+      c.favorites,
+      'rust',
+      c.favoritesTitle,
+      <Ranking movies={topRatedMovies} metadata={metadata}/>,
+      c.favoritesCaption(ratedCount, totalTitles),
+    )
+  } else if (acclaimedTitles.length > 0) {
+    add(
+      c.acclaimed,
+      'rust',
+      c.acclaimedTitle,
+      <Ranking movies={acclaimedTitles} metadata={metadata}/>,
+      c.acclaimedCaption,
+    )
+  }
+
+  if (contrarianMovies.length > 0) {
+    add(
+      c.underrated,
+      'teal',
+      c.underratedTitle,
+      <Ranking movies={contrarianMovies.map((row) => row.movie)} metadata={metadata} compare/>,
+      c.underratedCaption,
+    )
+  }
+
+  if (topGenres.length > 0) {
+    add(
+      c.genres,
+      'rust',
+      c.genresTitle,
+      <List entries={topGenres.map((g) => ({ label: g.genre, count: g.count }))}/>,
+      c.genresCaption,
+    )
+  }
+
+  if (topDirectors.length > 0) {
+    add(
+      c.directors,
+      'blue',
+      c.directorsTitle,
+      <List entries={topDirectors.map((d) => ({ label: d.name, count: d.count }))}/>,
+      c.directorsCaption,
+    )
+  }
+
+  const months = orderedMonths.map((key) => ({
+    key,
+    label: formatMonth(key).short,
+    full: formatMonth(key).full,
+    count: data.monthlyStats[key] ?? 0,
+  }))
+  const peakMonth = months.reduce((a, b) => (a.count >= b.count ? a : b))
+  add(
+    c.months,
+    'teal',
+    peakMonth.full,
+    <Columns entries={months.map(({ label, count }) => ({ label, count }))}/>,
+    c.monthsCaption(peakMonth.count, peakMonth.full),
+  )
+
+  const weekdays = orderedWeekdays.map((key) => ({
+    key,
+    label: formatWeekday(key).short,
+    full: formatWeekday(key).full,
+    count: data.weekdayStats[key] ?? 0,
+  }))
+  const peakWeekday = weekdays.reduce((a, b) => (a.count >= b.count ? a : b))
+  add(
+    c.weekdays,
+    'honey',
+    peakWeekday.full,
+    <Columns entries={weekdays.map(({ label, count }) => ({ label, count }))}/>,
+    c.weekdaysCaption(peakWeekday.full, peakWeekday.count, weekendShare),
+  )
+
+  const decades = Object.entries(data.decadeDistribution)
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count)
+  if (decades.length > 0) {
+    add(
+      c.decades,
+      'plum',
+      c.decadesTitle,
+      <List entries={decades}/>,
+      c.decadesCaption(sameYearReleasesCount, year),
+    )
+  }
+
   if (oldestTitle.Year > 0 && newestTitle.Year > oldestTitle.Year) {
-    add('Time machine', 'teal', (newestTitle.Year - oldestTitle.Year) + ' years apart',
-      <div className="time-pair">{[oldestTitle, newestTitle].map(m => <div key={m.const}><b>{m.Year}</b><strong>{m.Title || m.const}</strong></div>)}</div>,
-      'Your oldest and newest picks by release year.')
+    add(
+      c.timeMachine,
+      'teal',
+      c.timeMachineTitle(newestTitle.Year - oldestTitle.Year),
+      <div className="time-pair">
+        {[oldestTitle, newestTitle].map((m) => (
+          <div key={m.entryId}>
+            <b>{m.Year}</b>
+            <strong>{m.Title || m.const}</strong>
+          </div>
+        ))}
+      </div>,
+      c.timeMachineCaption,
+    )
   }
-  add('Ratings', 'rust', 'Your scale',
-    <Columns entries={Array.from({length: 10}, (_, i) => ({label:String(i+1), count:data.ratingsDistribution[i+1] ?? 0}))}/>,
-    'How often you gave each score, from one star to ten.')
-  slides.push({name: 'Summary', view: <Summary data={data}/>})
+
+  slides.push({ name: c.summary, view: <Summary data={data}/> })
   return slides
 }
