@@ -50,6 +50,7 @@ export interface SeriesStat {
 
 export interface WrappedData {
     year: number;
+    yearLabel: string;
     totalTitles: number;
     ratedCount: number;
     averageRating: number;

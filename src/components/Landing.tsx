@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ArrowDown, ArrowUpRight, Clapperboard, Github, Heart, LockKeyhole, Play, Upload } from 'lucide-react'
+import { ArrowDown, ArrowUpRight, Clapperboard, Github, LockKeyhole, Play, Upload } from 'lucide-react'
 import { Appearance } from './Appearance'
 import { Poster } from './Poster'
 import { demoCSV } from '../demo'
@@ -41,7 +41,7 @@ export function Landing({ onFile, onDemo, busy, error, postersAvailable }: Landi
         <nav aria-label="Main">
           <a href="#guide">{t.howItWorks} <ArrowDown size={15}/></a>
           <Appearance/>
-          <a href="https://github.com/bruno-sl15/imdb-wrapped" aria-label={t.sourceOnGithub} title={t.sourceOnGithub}><Github size={21}/></a>
+          <a href="https://github.com/bruno-sl15/imdb-wrapped" target="_blank" rel="noopener noreferrer" aria-label={t.sourceOnGithub} title={t.sourceOnGithub}><Github size={21}/></a>
         </nav>
       </header>
       <main className="page-width">
@@ -79,11 +79,11 @@ export function Landing({ onFile, onDemo, busy, error, postersAvailable }: Landi
           <ol className="steps">
             <li>
               <h3>{t.step1Title}</h3>
-              <p>{t.step1Before}<a href="https://www.imdb.com/" target="_blank" rel="noreferrer">IMDb <ArrowUpRight/></a>{t.step1Mid}<b>{t.step1Bold1}</b>{t.step1Mid2}<b>{t.step1Bold2}</b>{t.step1After}</p>
+              <p>{t.step1Before}<a href="https://www.imdb.com/" target="_blank" rel="noopener noreferrer">IMDb <ArrowUpRight/></a>{t.step1Mid}<b>{t.step1Bold1}</b>{t.step1Mid2}<b>{t.step1Bold2}</b>{t.step1After}</p>
             </li>
             <li>
               <h3>{t.step2Title}</h3>
-              <p>{t.step2Before}<a href="https://www.imdb.com/exports/" target="_blank" rel="noreferrer">{t.step2Link} <ArrowUpRight/></a>{t.step2After}</p>
+              <p>{t.step2Before}<a href="https://www.imdb.com/exports/" target="_blank" rel="noopener noreferrer">{t.step2Link} <ArrowUpRight/></a>{t.step2After}</p>
             </li>
             <li>
               <h3>{t.step3Title}</h3>
@@ -93,11 +93,7 @@ export function Landing({ onFile, onDemo, busy, error, postersAvailable }: Landi
         </section>
       </main>
       <footer className="page-width credits">
-        <p>{t.madeBy} <a href="https://eamag.me/">eamag</a>. {t.fanProject}</p>
-        <a href="https://eamag.me/2025/recaps-list">{t.moreRecaps} <ArrowUpRight size={15}/></a>
-        <a className="sponsor" href="https://github.com/sponsors/eamag" target="_blank" rel="noopener noreferrer">
-          <Heart size={15} fill="currentColor" aria-hidden="true"/>{t.sponsor}
-        </a>
+        <p>{t.madeBy} <a href="https://imdb-wrapped.eamag.me/" target="_blank" rel="noopener noreferrer">eamag</a>. {t.fanProject}</p>
         {postersAvailable && <div className="tmdb-credit">
           <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">
             <img src="./tmdb.svg" width="45" height="33" alt="TMDB"/>

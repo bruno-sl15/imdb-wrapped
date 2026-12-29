@@ -17,9 +17,10 @@ import { Summary } from './slides/Summary'
 
 type Posters = Record<string, MovieMetadata>
 
-export function chapters(data: WrappedData, metadata: Posters) {
+export function chapters(data: WrappedData, metadata: Posters, format = '') {
   const {
     year,
+    yearLabel,
     contrarianMovies,
     topRatedMovies,
     acclaimedTitles,
@@ -55,7 +56,7 @@ export function chapters(data: WrappedData, metadata: Posters) {
       name,
       view: (
         <article className={'chapter ' + tone}>
-          <div className="chapter-top"><span>{year} / {name}</span><Star fill="currentColor"/></div>
+          <div className="chapter-top"><span>{yearLabel} / {name}</span><Star fill="currentColor"/></div>
           <h2>{title}</h2>
           <div className="chapter-main">{content}</div>
           <p>{caption}</p>
@@ -79,7 +80,7 @@ export function chapters(data: WrappedData, metadata: Posters) {
     c.statsCaption(activeDayLabel, activeDay.count),
   )
 
-  if (mediaDiet.some((row) => row.type !== 'Unknown')) {
+  if (!format && mediaDiet.some((row) => row.type !== 'Unknown')) {
     const topFormat = formatTitleType(mediaDiet[0].type)
     add(
       c.formats,
@@ -93,7 +94,7 @@ export function chapters(data: WrappedData, metadata: Posters) {
   if (topSeries.length > 0) {
     const leader = topSeries[0]
     add(
-      c.topSeries,
+      format === 'tvseries' ? c.mostWatched : c.topSeries,
       'plum',
       c.topSeriesTitle,
       <List entries={topSeries.map((s) => ({ label: s.series, count: s.episodes }))}/>,
@@ -102,9 +103,14 @@ export function chapters(data: WrappedData, metadata: Posters) {
   }
 
   if (bingeStreak.count >= 2) {
-    const formattedDate = formatShortDate(bingeStreak.date)
+    const includeYear = year === 0
+    const formattedDate = formatShortDate(bingeStreak.date, undefined, includeYear)
     const caption = topSeriesBinge
-      ? c.bingeCaptionSeries(topSeriesBinge.series, topSeriesBinge.count, formatShortDate(topSeriesBinge.date))
+      ? c.bingeCaptionSeries(
+          topSeriesBinge.series,
+          topSeriesBinge.count,
+          formatShortDate(topSeriesBinge.date, undefined, includeYear),
+        )
       : c.bingeCaptionDefault(formattedDate, bingeStreak.count)
     add(
       c.binge,
@@ -157,7 +163,7 @@ export function chapters(data: WrappedData, metadata: Posters) {
     )
   }
 
-  if (topDirectors.length > 0) {
+  if ((!format || format === 'movie') && topDirectors.length > 0) {
     add(
       c.directors,
       'blue',
@@ -210,7 +216,7 @@ export function chapters(data: WrappedData, metadata: Posters) {
     )
   }
 
-  if (oldestTitle.Year > 0 && newestTitle.Year > oldestTitle.Year) {
+  if (format && oldestTitle.Year > 0 && newestTitle.Year > oldestTitle.Year) {
     add(
       c.timeMachine,
       'teal',

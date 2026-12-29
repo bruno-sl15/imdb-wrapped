@@ -22,6 +22,10 @@ const server = serve({
   hostname: "localhost",
   routes: {
     ...publicRoutes,
+    "/__tmdb_dev_key": () =>
+      Response.json({
+        apiKey: (process.env.TMDB_API_KEY || process.env.BUN_PUBLIC_TMDB_API_KEY || "").trim(),
+      }),
     // Serve index.html for all unmatched routes.
     "/*": index,
   },

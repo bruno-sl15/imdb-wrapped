@@ -69,7 +69,7 @@ export async function shareSlide(
         });
         const shareData: ShareData = {
             files: [file],
-            title: `IMDb Wrapped ${year}`,
+            title: year > 0 ? `IMDb Wrapped ${year}` : 'IMDb Wrapped',
             text: t.shareText(year, publicSiteUrl()),
         };
 

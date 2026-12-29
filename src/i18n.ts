@@ -1,4 +1,5 @@
 import type { PersonaKey } from './types';
+import { normalizeTitleCategory } from './imdbParser';
 
 export type Locale = 'pt' | 'en';
 
@@ -51,30 +52,20 @@ const WEEKDAYS_PT: Record<string, { full: string; short: string }> = {
 
 const TITLE_TYPES: Record<Locale, Record<string, string>> = {
     pt: {
-        movie: 'Filme',
-        tvepisode: 'Episódio de série',
-        tvseries: 'Série',
-        tvminiseries: 'Minissérie',
-        tvmovie: 'Telefilme',
-        tvspecial: 'Especial de TV',
-        short: 'Curta-metragem',
-        tvshort: 'Curta de TV',
-        video: 'Vídeo',
+        movie: 'Filmes',
+        tvepisode: 'Episódio de TV',
+        tvseries: 'Série de TV',
+        short: 'Curta',
         videogame: 'Videogame',
         podcastepisode: 'Episódio de podcast',
         podcastseries: 'Podcast',
         unknown: 'Outros',
     },
     en: {
-        movie: 'Movie',
+        movie: 'Movies',
         tvepisode: 'TV Episode',
         tvseries: 'TV Series',
-        tvminiseries: 'TV Mini Series',
-        tvmovie: 'TV Movie',
-        tvspecial: 'TV Special',
         short: 'Short',
-        tvshort: 'TV Short',
-        video: 'Video',
         videogame: 'Video Game',
         podcastepisode: 'Podcast Episode',
         podcastseries: 'Podcast Series',
@@ -140,8 +131,9 @@ export function formatWeekday(key: string, loc: Locale = locale): { full: string
 }
 
 export function formatTitleType(raw: string, loc: Locale = locale): string {
-    const normalized = raw.trim().toLowerCase().replace(/[\s_-]+/g, '');
-    return TITLE_TYPES[loc][normalized] ?? (raw || TITLE_TYPES[loc].unknown);
+    const category = normalizeTitleCategory(raw);
+    const key = category.toLowerCase();
+    return TITLE_TYPES[loc][key] ?? (category || TITLE_TYPES[loc].unknown);
 }
 
 export function formatRuntime(minutes: number): string {
@@ -152,14 +144,18 @@ export function formatRuntime(minutes: number): string {
     return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
-export function formatShortDate(isoDate: string, loc: Locale = locale): string {
+export function formatShortDate(isoDate: string, loc: Locale = locale, includeYear = false): string {
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
     if (!match) return isoDate;
+    const year = match[1];
     const monthIdx = Number(match[2]) - 1;
     const day = Number(match[3]);
     const monthKey = MONTH_KEYS[monthIdx];
     if (!monthKey) return isoDate;
     const { short } = formatMonth(monthKey, loc);
+    if (includeYear) {
+        return loc === 'pt' ? `${day} de ${short} de ${year}` : `${short} ${day}, ${year}`;
+    }
     return loc === 'pt' ? `${day} de ${short}` : `${short} ${day}`;
 }
 
@@ -196,8 +192,6 @@ export const messages = {
         step3Text: 'Veja séries mais maratonadas, compare anos, salve slides ou monte um pôster A4 com seu nome nos créditos.',
         madeBy: 'Baseado no projeto de',
         fanProject: 'Projeto independente, sem afiliação com o IMDb.',
-        moreRecaps: 'Mais retrospectivas',
-        sponsor: 'Apoiar no GitHub',
         tmdbCredit: 'Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.',
 
         themeLabel: 'Tema de cores',
@@ -217,6 +211,7 @@ export const messages = {
         closeRecap: 'Fechar retrospectiva',
         modes: { Story: 'Story', Explore: 'Explorar', Poster: 'Pôster' },
         yearSelect: 'Ano da retrospectiva',
+        allYears: 'Todos os anos',
         typeSelect: 'Tipo de obra',
         allTypes: 'Todos os tipos',
         originalTitles: 'Títulos originais',
@@ -240,9 +235,13 @@ export const messages = {
         summaryBtn: 'Resumo',
         shareFallback: 'PNG salvo no dispositivo. Não foi possível abrir o compartilhamento nativo.',
         saveError: 'Não foi possível salvar este slide. Tente novamente.',
-        shareText: (year: number, origin: string) => `Meu ${year} em filmes e séries no IMDb Wrapped. Faça o seu em ${origin} 🎬✨ #IMDbWrapped`,
+        shareText: (year: number, origin: string) =>
+            year > 0
+                ? `Meu ${year} em filmes e séries no IMDb Wrapped. Faça o seu em ${origin} 🎬✨ #IMDbWrapped`
+                : `Minha retrospectiva de filmes e séries no IMDb Wrapped. Faça a sua em ${origin} 🎬✨ #IMDbWrapped`,
 
         ticketEdition: 'Um ano nas telas',
+        ticketEditionAllYears: 'Sua jornada nas telas',
         ticketMovies: 'Filmes',
         ticketEpisodes: 'Episódios',
         ticketRuntime: 'Tempo',
@@ -275,6 +274,7 @@ export const messages = {
             },
 
             topSeries: 'Top séries',
+            mostWatched: 'Mais vistas',
             topSeriesTitle: 'Séries mais vistas',
             topSeriesCaption: (totalSeries: number, topName: string, topEps: number, topRt: number) =>
                 `Você assistiu a episódios de ${totalSeries} ${totalSeries === 1 ? 'série' : 'séries'}. ${topName} liderou com ${topEps} ${topEps === 1 ? 'episódio' : 'episódios'}${topRt > 0 ? ` (${formatRuntime(topRt)})` : ''}.`,
@@ -307,7 +307,7 @@ export const messages = {
 
             directors: 'Diretores',
             directorsTitle: 'Atrás das câmeras',
-            directorsCaption: 'Cada diretor creditado nas obras filtradas recebe uma contagem, incluindo codiretores.',
+            directorsCaption: 'Cada diretor creditado nos filmes assistidos recebe uma contagem, incluindo codiretores.',
 
             months: 'Meses',
             monthsCaption: (volume: number, peak: string) =>
@@ -321,7 +321,9 @@ export const messages = {
             decadesTitle: 'Através do tempo',
             decadesCaption: (sameYear: number, year: number) =>
                 sameYear > 0
-                    ? `Décadas de lançamento mais assistidas. ${sameYear} ${sameYear === 1 ? 'obra era lançamento' : 'obras eram lançamentos'} de ${year}.`
+                    ? year > 0
+                        ? `Décadas de lançamento mais assistidas. ${sameYear} ${sameYear === 1 ? 'obra era lançamento' : 'obras eram lançamentos'} de ${year}.`
+                        : `Décadas de lançamento mais assistidas. ${sameYear} ${sameYear === 1 ? 'obra foi assistida' : 'obras foram assistidas'} no próprio ano de lançamento.`
                     : 'As décadas de lançamento que mais apareceram nos seus check-ins.',
 
             timeMachine: 'Máquina do tempo',
@@ -329,7 +331,7 @@ export const messages = {
             timeMachineCaption: 'A obra mais antiga e a mais recente que você assistiu, por ano de lançamento.',
 
             summary: 'Resumo',
-            summaryHeading: (year: number) => `Meu ${year} nas telas`,
+            summaryHeading: (year: number) => (year > 0 ? `Meu ${year} nas telas` : 'Todos os anos nas telas'),
             summaryCheckins: 'Check-ins',
             summaryRuntime: 'Tempo',
             summaryTopSeries: 'Série #1',
@@ -351,7 +353,8 @@ export const messages = {
             byMonthTitle: 'Check-ins por mês',
             selectMonthHint: 'Selecione um mês para filtrar a lista abaixo.',
             monthSummary: (month: string, count: number, year: number, prev?: number, compare?: number) =>
-                `${month} · ${count} ${count === 1 ? 'check-in' : 'check-ins'} em ${year}` +
+                `${month} · ${count} ${count === 1 ? 'check-in' : 'check-ins'}` +
+                (year > 0 ? ` em ${year}` : ' (todos os anos)') +
                 (prev !== undefined && compare ? ` vs ${prev} em ${compare}` : ''),
             showTitles: 'Ver títulos ↓',
             genreShiftTitle: 'Maior mudança de gênero',
@@ -371,8 +374,10 @@ export const messages = {
                 `${seriesCount} ${seriesCount === 1 ? 'série' : 'séries'} · ${epCount} ${epCount === 1 ? 'episódio' : 'episódios'}`,
             showMoreSeries: 'Mostrar mais séries',
             titlesHeading: (monthLabel: string, year: number, count: number) =>
-                `${monthLabel}${year} — títulos (${count})`,
+                `${monthLabel}${year > 0 ? year : 'Todos os anos'} — títulos (${count})`,
             allMonths: 'Todos os meses',
+            allGenres: 'Todos os gêneros',
+            genreAria: 'Filtrar por gênero',
             searchPlaceholder: 'Título, série, diretor ou gênero',
             searchAria: 'Buscar check-ins',
             sortAria: 'Ordenar títulos',
@@ -380,6 +385,7 @@ export const messages = {
             sortRating: 'Sua nota',
             sortImdb: 'Nota IMDb',
             sortRuntime: 'Maior duração',
+            sortEpisodes: 'Mais episódios assistidos',
             emptyResults: 'Nenhum título encontrado. Tente outro mês ou termo de busca.',
             showMoreTitles: 'Mostrar mais títulos',
             method: 'Anos e meses usam a data do check-in (Created) ou avaliação. A duração soma os tempos listados quando disponíveis.',
@@ -484,8 +490,6 @@ export const messages = {
         step3Text: 'See your top binged series, compare years, share a slide or design a printable A4 poster with your name in the credits.',
         madeBy: 'Based on the project by',
         fanProject: 'An independent fan project, unaffiliated with IMDb.',
-        moreRecaps: 'More year-end recaps',
-        sponsor: 'Sponsor on GitHub',
         tmdbCredit: 'This product uses the TMDB API but is not endorsed or certified by TMDB.',
 
         themeLabel: 'Color theme',
@@ -505,6 +509,7 @@ export const messages = {
         closeRecap: 'Close recap',
         modes: { Story: 'Story', Explore: 'Explore', Poster: 'Poster' },
         yearSelect: 'Recap year',
+        allYears: 'All years',
         typeSelect: 'Title type',
         allTypes: 'All types',
         originalTitles: 'Original titles',
@@ -528,9 +533,13 @@ export const messages = {
         summaryBtn: 'Summary',
         shareFallback: 'Saved a PNG instead. Your device could not share this file.',
         saveError: 'Could not save this slide. Please try again.',
-        shareText: (year: number, origin: string) => `My ${year} in movies & series. Get yours at ${origin} 🎬✨ #IMDbWrapped`,
+        shareText: (year: number, origin: string) =>
+            year > 0
+                ? `My ${year} in movies & series. Get yours at ${origin} 🎬✨ #IMDbWrapped`
+                : `My all-time recap in movies & series. Get yours at ${origin} 🎬✨ #IMDbWrapped`,
 
         ticketEdition: 'A year on screen',
+        ticketEditionAllYears: 'All years on screen',
         ticketMovies: 'Movies',
         ticketEpisodes: 'Episodes',
         ticketRuntime: 'Runtime',
@@ -563,6 +572,7 @@ export const messages = {
             },
 
             topSeries: 'Top series',
+            mostWatched: 'Most watched',
             topSeriesTitle: 'Series rotation',
             topSeriesCaption: (totalSeries: number, topName: string, topEps: number, topRt: number) =>
                 `You watched episodes from ${totalSeries} series. ${topName} led with ${topEps} ${topEps === 1 ? 'episode' : 'episodes'}${topRt > 0 ? ` (${formatRuntime(topRt)})` : ''}.`,
@@ -595,7 +605,7 @@ export const messages = {
 
             directors: 'Directors',
             directorsTitle: 'Behind the lens',
-            directorsCaption: 'Each credited director in the active filter gets a count, including co-directors.',
+            directorsCaption: 'Each credited director across the movies you watched gets a count, including co-directors.',
 
             months: 'Months',
             monthsCaption: (volume: number, peak: string) =>
@@ -609,7 +619,9 @@ export const messages = {
             decadesTitle: 'Out of time',
             decadesCaption: (sameYear: number, year: number) =>
                 sameYear > 0
-                    ? `The release decades you watched most. ${sameYear} ${sameYear === 1 ? 'title was a' : 'titles were'} ${year} ${sameYear === 1 ? 'release' : 'releases'}.`
+                    ? year > 0
+                        ? `The release decades you watched most. ${sameYear} ${sameYear === 1 ? 'title was a' : 'titles were'} ${year} ${sameYear === 1 ? 'release' : 'releases'}.`
+                        : `The release decades you watched most. ${sameYear} ${sameYear === 1 ? 'title was' : 'titles were'} watched in ${sameYear === 1 ? 'its' : 'their'} release year.`
                     : 'The release decades that showed up most in your check-ins.',
 
             timeMachine: 'Time machine',
@@ -617,7 +629,7 @@ export const messages = {
             timeMachineCaption: 'Your oldest and newest picks by release year.',
 
             summary: 'Summary',
-            summaryHeading: (year: number) => `My ${year} on screen`,
+            summaryHeading: (year: number) => (year > 0 ? `My ${year} on screen` : 'All years on screen'),
             summaryCheckins: 'Check-ins',
             summaryRuntime: 'Runtime',
             summaryTopSeries: 'Top series',
@@ -639,7 +651,8 @@ export const messages = {
             byMonthTitle: 'Check-ins by month',
             selectMonthHint: 'Select a month to filter the list below.',
             monthSummary: (month: string, count: number, year: number, prev?: number, compare?: number) =>
-                `${month} · ${count} ${count === 1 ? 'check-in' : 'check-ins'} in ${year}` +
+                `${month} · ${count} ${count === 1 ? 'check-in' : 'check-ins'}` +
+                (year > 0 ? ` in ${year}` : ' (all years)') +
                 (prev !== undefined && compare ? ` vs ${prev} in ${compare}` : ''),
             showTitles: 'Show titles ↓',
             genreShiftTitle: 'Biggest genre shift',
@@ -659,8 +672,10 @@ export const messages = {
                 `${seriesCount} series · ${epCount} ${epCount === 1 ? 'episode' : 'episodes'}`,
             showMoreSeries: 'Show more series',
             titlesHeading: (monthLabel: string, year: number, count: number) =>
-                `${monthLabel}${year} titles (${count})`,
+                `${monthLabel}${year > 0 ? year : 'All years'} titles (${count})`,
             allMonths: 'All months',
+            allGenres: 'All genres',
+            genreAria: 'Filter by genre',
             searchPlaceholder: 'Title, series, director or genre',
             searchAria: 'Search check-ins',
             sortAria: 'Sort titles',
@@ -668,6 +683,7 @@ export const messages = {
             sortRating: 'Your rating',
             sortImdb: 'IMDb rating',
             sortRuntime: 'Longest runtime',
+            sortEpisodes: 'Most episodes watched',
             emptyResults: 'No matching titles. Try a different month or search.',
             showMoreTitles: 'Show more titles',
             method: 'Years and months use the check-in date (Created) or rating date. Runtime adds the listed durations where available.',

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChartColumn, ChevronLeft, ChevronRight, Download, Film, Image, LoaderCircle, Share2, X } from 'lucide-react'
 import type { IMDBRating, MovieMetadata, WrappedData } from '../types'
 import { formatTitleType, t } from '../i18n'
+import { ALL_YEARS } from '../imdbParser'
 import { captureSlide, downloadSlide, publicSiteLabel, shareSlide } from '../share'
 import { inYear } from '../insights'
 import { Appearance } from './Appearance'
@@ -12,6 +13,7 @@ import { Studio } from './Studio'
 interface WrappedProps {
   data: WrappedData
   ratings: IMDBRating[]
+  allRatings: IMDBRating[]
   years: number[]
   onYear: (year: number) => void
   formats: string[]
@@ -22,6 +24,7 @@ interface WrappedProps {
   onClose: () => void
   demo: boolean
   metadata: Record<string, MovieMetadata>
+  onRequestMetadata: (ids: string[]) => void
 }
 
 const siteHost = publicSiteLabel()
@@ -29,7 +32,7 @@ const modeIcons = { Story: Film, Explore: ChartColumn, Poster: Image } as const
 type ModeKey = keyof typeof modeIcons
 
 export function Wrapped(props: WrappedProps) {
-  const {data, years, ratings, onYear, demo, onClose, formats, format, original, onOriginal} = props
+  const {data, years, ratings, allRatings, onYear, demo, onClose, formats, format, original, onOriginal, metadata, onRequestMetadata} = props
   const [studioOpened, setStudioOpened] = useState(false)
   const [mode, setMode] = useState<ModeKey>('Story')
   const rows = useMemo(() => inYear(ratings, data.year), [ratings, data.year])
@@ -70,9 +73,10 @@ export function Wrapped(props: WrappedProps) {
         </div>
         <div className="wide filters">
           <select value={data.year} onChange={e => onYear(Number(e.target.value))} aria-label={t.yearSelect}>
-            {years.map(year => <option key={year}>{year}</option>)}
+            <option value={ALL_YEARS}>{t.allYears}</option>
+            {years.map(year => <option key={year} value={year}>{year}</option>)}
           </select>
-          {formats.length > 1 && <select value={format} aria-label={t.typeSelect} onChange={e => props.onFormat(e.target.value)}>
+          {formats.length > 0 && <select value={format} aria-label={t.typeSelect} onChange={e => props.onFormat(e.target.value)}>
             <option value="">{t.allTypes}</option>
             {formats.map(type => <option key={type} value={type}>{formatTitleType(type)}</option>)}
           </select>}
@@ -81,7 +85,17 @@ export function Wrapped(props: WrappedProps) {
         </div>
       </header>
       {mode === 'Story' && <Story key={'story' + key} {...props}/>}
-      {mode === 'Explore' && <Explore format={format} key={'explore' + key} data={data} years={years} ratings={ratings}/>}
+      {mode === 'Explore' && (
+        <Explore
+          format={format}
+          key={'explore' + key}
+          data={data}
+          ratings={ratings}
+          allRatings={allRatings}
+          metadata={metadata}
+          onRequestMetadata={onRequestMetadata}
+        />
+      )}
       {studioOpened && <Studio key={'studio' + studioKey} active={mode === 'Poster'} data={data} rows={rows}/>}
     </main>
   )
@@ -90,7 +104,7 @@ export function Wrapped(props: WrappedProps) {
 function Story({data, metadata, demo, format, original}: WrappedProps) {
   const [index, setIndex] = useState(0)
   const frame = useRef<HTMLDivElement>(null)
-  const slides = chapters(data, metadata)
+  const slides = chapters(data, metadata, format)
   const last = slides.length - 1
   const safeIndex = Math.min(index, last)
   const { name, view } = slides[safeIndex]
@@ -108,7 +122,7 @@ function Story({data, metadata, demo, format, original}: WrappedProps) {
   return (
     <section className="story">
       <aside>
-        <h1>{data.year} <span>{t.inReview}</span></h1>
+        <h1>{data.year === ALL_YEARS ? t.allYears : data.year} <span>{t.inReview}</span></h1>
         <p>{data.totalTitles} {t.checkinsWord(data.totalTitles)}{format && ' · ' + formatTitleType(format)}</p>
         <nav aria-label={t.chaptersAria}>
           {slides.map((slide, i) => (
@@ -129,7 +143,7 @@ function Story({data, metadata, demo, format, original}: WrappedProps) {
           <div className="arrival" key={name}>
             <div className="frame" ref={frame}>
               <div className="frame-view">{view}</div>
-              <div className="imprint">{demo && `${t.sample} · `}{data.year} · {siteHost}</div>
+              <div className="imprint">{demo && `${t.sample} · `}{data.yearLabel} · {siteHost}</div>
             </div>
           </div>
           <div className="tap-zones" aria-hidden="true">
@@ -187,7 +201,7 @@ function ExportControls({ frame, name, year, metadata }: ExportProps) {
     setBusy(true)
     try {
       const slug = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '-')
-      const fileName = 'imdb-wrapped-' + year + '-' + slug + '.png'
+      const fileName = 'imdb-wrapped-' + (year > 0 ? year : 'all-years') + '-' + slug + '.png'
       const cached = cachedTheme.current === document.documentElement.dataset.theme ? ready.current : undefined
       const blob = await (cached ?? captureSlide(node))
       const result = share ? await shareSlide(blob, fileName, year) : downloadSlide(blob, fileName)

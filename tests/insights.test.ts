@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { parseIMDBCSV, getWrappedData } from '../src/imdbParser'
-import { annualHistory, findRatings, genreShift, inYear } from '../src/insights'
+import { ALL_YEARS, parseIMDBCSV, getWrappedData } from '../src/imdbParser'
+import { annualHistory, countEpisodesForSeries, findRatings, genreShift, inYear } from '../src/insights'
 
 const header = 'Position,Const,Created,Modified,Description,Title,Original Title,URL,Title Type,IMDb Rating,Runtime (mins),Year,Genres,Num Votes,Release Date,Directors,Your Rating,Date Rated'
 const rows = parseIMDBCSV([
@@ -40,11 +40,33 @@ test('filters months, searches series/episode/original titles, and sorts cleanly
   expect(findRatings(current, null, '', 'runtime').map(r => r.const)).toEqual(['tt04', 'tt02', 'tt03'])
 })
 
-test('genre shifts use the share of titles with usable genres and avoid duplicate labels', () => {
-  const make = (n: number, Genres: string) => Array.from({ length: n }, () => ({ ...rows[0], Genres }))
-  const current = [...make(5, 'Drama, Drama'), ...make(5, 'Mystery'), ...make(2, '')]
+test('genre shifts use the share of titles with usable genres, ignore TV episodes by default, and allow opting in for episode view', () => {
+  const make = (n: number, Genres: string, isEpisode = false) =>
+    Array.from({ length: n }, () => ({ ...rows[0], Genres, IsEpisode: isEpisode }))
+  const current = [...make(5, 'Drama, Drama'), ...make(5, 'Mystery'), ...make(2, ''), ...make(20, 'Comedy', true)]
   const baseline = make(5, 'Drama')
   expect(genreShift(current, baseline)).toEqual({ genre: 'Drama', now: 5, then: 5, total: 10, base: 5, change: -0.5 })
+  expect(genreShift(make(6, 'Comedy', true), make(6, 'Drama', true), true)?.genre).toBe('Comedy')
   expect(genreShift(current, make(4, 'Drama'))).toBeNull()
   expect(genreShift(current, current)).toBeNull()
+  expect(inYear(rows, ALL_YEARS)).toHaveLength(rows.length)
+})
+
+test('filters by genre, counts episodes per series, and sorts series by most episodes watched', () => {
+  const seriesAndEps = parseIMDBCSV([
+    header,
+    '1,tt10,2026-01-05,2026-01-05,,Alpha Show,Alpha Show,,Série de TV,8.5,50,2020,"Drama,Sci-Fi",5000,,Dir A,9,2026-01-05',
+    '2,tt11,2026-01-10,2026-01-10,,Beta Show,Beta Show,,Minissérie,8.8,60,2022,"Crime,Drama",6000,,Dir B,10,2026-01-10',
+    '3,tt12,2026-01-06,2026-01-06,,"Alpha Show: Ep 1","Alpha Show: Ep 1",,Episódio de TV,8.1,45,2020,"Drama,Sci-Fi",1000,,Dir A,,',
+    '4,tt13,2026-01-07,2026-01-07,,"Alpha Show: Part 2: Finale","Alpha Show: Part 2: Finale",,Episódio de TV,8.9,55,2020,"Drama,Sci-Fi",1200,,Dir A,,',
+    '5,tt14,2026-01-11,2026-01-11,,"Beta Show: Pilot","Beta Show: Pilot",,Episódio de TV,8.4,60,2022,"Crime,Drama",1500,,Dir B,,',
+  ].join('\n'))
+
+  const seriesRows = seriesAndEps.filter(r => !r.IsEpisode)
+  const counts = countEpisodesForSeries(seriesRows, seriesAndEps)
+  expect(counts.get('tt10')).toBe(2)
+  expect(counts.get('tt11')).toBe(1)
+
+  expect(findRatings(seriesRows, null, '', 'episodes', '', counts).map(r => r.const)).toEqual(['tt10', 'tt11'])
+  expect(findRatings(seriesRows, null, '', 'recent', 'Crime', counts).map(r => r.const)).toEqual(['tt11'])
 })

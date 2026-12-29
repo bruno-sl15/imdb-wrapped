@@ -1,8 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ALL_YEARS,
   applyTitleMode,
   getRatingYears,
   getWrappedData,
+  isEpisodeType,
+  isMovieType,
+  isSeriesType,
+  normalizeTitleCategory,
   parseIMDBCSV,
   splitEpisodeTitle,
 } from "../src/imdbParser";
@@ -318,11 +323,89 @@ describe("getWrappedData", () => {
     // Only positive contrarians (>= 0.5) are kept; negative diffs are excluded.
     expect(data.contrarianMovies.map((c) => c.movie.const)).toEqual(["tt2000001"]);
     expect("lowestRatedMovies" in data).toBe(false);
-    // Directors are counted across all works in the active set.
-    expect(data.topDirectors.slice(0, 2)).toEqual([
-      { name: "Dir One", count: 2 },
-      { name: "Dir Two", count: 2 },
+    // Directors are counted only for movie-category titles, not TV episodes.
+    expect(data.topDirectors).toEqual([{ name: "Dir One", count: 2 }]);
+    // Genres exclude TV episodes (only the 2 Alpha Movie entries count).
+    expect(data.topGenres).toEqual([
+      { genre: "Drama", count: 2 },
+      { genre: "Comedy", count: 2 },
     ]);
+  });
+
+  test("unifies categories across English and Portuguese exports and populates topSeries for tvseries filter", () => {
+    expect(normalizeTitleCategory("Especial de TV")).toBe("movie");
+    expect(normalizeTitleCategory("Filme para Televisão")).toBe("movie");
+    expect(normalizeTitleCategory("Filme")).toBe("movie");
+    expect(normalizeTitleCategory("TV Movie")).toBe("movie");
+    expect(normalizeTitleCategory("TV Special")).toBe("movie");
+    expect(isMovieType("Especial de TV")).toBe(true);
+
+    expect(normalizeTitleCategory("Série de TV")).toBe("tvseries");
+    expect(normalizeTitleCategory("Minissérie")).toBe("tvseries");
+    expect(normalizeTitleCategory("Minissérie de televisão")).toBe("tvseries");
+    expect(normalizeTitleCategory("Série de televisão")).toBe("tvseries");
+    expect(normalizeTitleCategory("TV Mini Series")).toBe("tvseries");
+    expect(isSeriesType("Minissérie de TV")).toBe(true);
+    expect(isSeriesType("Minissérie de televisão")).toBe(true);
+
+    expect(normalizeTitleCategory("Vídeo")).toBe("short");
+    expect(normalizeTitleCategory("Curta")).toBe("short");
+    expect(normalizeTitleCategory("TV Short")).toBe("short");
+
+    expect(normalizeTitleCategory("Episódio de TV")).toBe("tvepisode");
+    expect(isEpisodeType("Episódio de TV")).toBe(true);
+
+    const rows = parseIMDBCSV(
+      checkinsCsv(
+        '1,tt1000001,2025-01-10,2025-01-10,,Especial Ano Novo,New Year Special,,Especial de TV,7.8,60,2025,Comedy,500,2025-01-01,Dir Special,,',
+        '2,tt1000002,2025-01-11,2025-01-11,,Telefilme Exemplo,TV Movie Example,,Filme para Televisão,7.2,90,2024,Drama,400,2024-05-01,Dir TVMovie,,',
+        '3,tt1000003,2025-01-12,2025-01-12,,Clipe Exemplo,Video Example,,Vídeo,7.0,5,2023,Music,100,2023-02-01,Dir Video,,',
+        '4,tt1000004,2025-01-13,2025-01-13,,Curta Exemplo,Short Example,,Curta,7.5,12,2022,Animation,200,2022-03-01,Dir Short,,',
+        '5,tt1000005,2025-02-01,2025-02-01,,Black Mirror,Black Mirror,,Série de TV,8.7,60,2011,"Drama,Sci-Fi",500000,2011-12-04,Dir Series,,',
+        '6,tt1000006,2025-02-02,2025-02-02,,"Black Mirror: USS Callister: Into Infinity","Black Mirror: USS Callister: Into Infinity",,Episódio de TV,8.5,70,2025,"Sci-Fi,Thriller",12000,2025-04-10,Dir Ep,,',
+        '7,tt1000007,2025-02-03,2025-02-03,,"Black Mirror: Common People","Black Mirror: Common People",,Episódio de TV,8.2,56,2025,"Drama,Sci-Fi",10000,2025-04-10,Dir Ep,,',
+      ),
+    );
+
+    const allWrapped = getWrappedData(rows, 2025)!;
+    expect(allWrapped.mediaDiet).toEqual([
+      { type: "movie", count: 2 },
+      { type: "short", count: 2 },
+      { type: "tvepisode", count: 2 },
+      { type: "tvseries", count: 1 },
+    ]);
+    // Only movie-category directors are counted (Especial de TV + Filme para Televisão).
+    expect(allWrapped.topDirectors.map((d) => d.name).sort()).toEqual(["Dir Special", "Dir TVMovie"]);
+    // Multi-colon episode title is grouped under known series "Black Mirror".
+    expect(allWrapped.topSeries).toEqual([
+      { series: "Black Mirror", episodes: 2, runtime: 126, avgImdb: 8.35, bestRated: null },
+    ]);
+
+    // When filtering by tvseries, passing episodeRows still populates topSeries for the year.
+    const seriesOnly = rows.filter((r) => normalizeTitleCategory(r.TitleType) === "tvseries");
+    const seriesWrapped = getWrappedData(seriesOnly, 2025, { episodeRows: rows })!;
+    expect(seriesWrapped.totalTitles).toBe(1);
+    expect(seriesWrapped.episodesCount).toBe(0);
+    expect(seriesWrapped.topSeries).toEqual([
+      { series: "Black Mirror", episodes: 2, runtime: 126, avgImdb: 8.35, bestRated: null },
+    ]);
+
+    // When filtering by tvepisode with includeEpisodeGenres: true, episode genres are counted.
+    const episodesOnly = rows.filter((r) => normalizeTitleCategory(r.TitleType) === "tvepisode");
+    const epWrapped = getWrappedData(episodesOnly, 2025, { includeEpisodeGenres: true })!;
+    expect(epWrapped.topGenres[0]).toEqual({ genre: "Sci-Fi", count: 2 });
+  });
+
+  test("aggregates all years when year is ALL_YEARS and computes yearLabel range", () => {
+    const multiYear = [
+      entry({ entryId: "1", const: "tt1", DateRated: "2023-04-10", TitleType: "Movie", Year: 2023 }),
+      entry({ entryId: "2", const: "tt2", DateRated: "2025-08-20", TitleType: "Minissérie de televisão", Year: 2022 }),
+    ];
+    const all = getWrappedData(multiYear, ALL_YEARS)!;
+    expect(all.year).toBe(ALL_YEARS);
+    expect(all.yearLabel).toBe("2023–2025");
+    expect(all.totalTitles).toBe(2);
+    expect(all.sameYearReleasesCount).toBe(1);
   });
 
   test("returns null for a year with no check-ins", () => {

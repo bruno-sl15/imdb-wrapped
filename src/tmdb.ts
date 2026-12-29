@@ -4,17 +4,59 @@ const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 const TMDB_POSTER_BASE_URL = 'https://image.tmdb.org/t/p/w500';
 const TMDB_BACKDROP_BASE_URL = 'https://image.tmdb.org/t/p/original';
 
-// The client-side key is configured in index.html (injected at build time)
-// or via TMDB_API_KEY in .env during local development.
+// The client-side key is configured in index.html (injected at build time
+// for production) or served via /__tmdb_dev_key from .env during local dev.
 export const getTMDBApiKey = (): string => {
-    if (typeof document !== 'undefined') {
-        const content = document
-            .querySelector<HTMLMetaElement>('meta[name="tmdb-api-key"]')
-            ?.content?.trim();
-        if (content) return content;
+    if (typeof document === 'undefined') return '';
+    const content = document
+        .querySelector<HTMLMetaElement>('meta[name="tmdb-api-key"]')
+        ?.content?.trim();
+    return content || '';
+};
+
+export const resolveTMDBApiKey = async (): Promise<string> => {
+    const metaKey = getTMDBApiKey();
+    if (metaKey) return metaKey;
+    if (typeof window === 'undefined') return '';
+    const host = window.location.hostname;
+    if (host !== 'localhost' && host !== '127.0.0.1') return '';
+    try {
+        const response = await fetch('/__tmdb_dev_key');
+        if (!response.ok) return '';
+        const data = await response.json();
+        return typeof data?.apiKey === 'string' ? data.apiKey.trim() : '';
+    } catch {
+        return '';
     }
-    const devKey = typeof process !== 'undefined' ? process.env.BUN_PUBLIC_TMDB_API_KEY : undefined;
-    return typeof devKey === 'string' ? devKey.trim() : '';
+};
+
+const showPosterCache = new Map<number, Promise<string | null>>();
+
+const fetchShowPoster = (
+    showId: number,
+    apiKey: string,
+    signal?: AbortSignal,
+): Promise<string | null> => {
+    const cached = showPosterCache.get(showId);
+    if (cached) return cached;
+
+    const promise = (async () => {
+        try {
+            const response = await fetch(
+                `${TMDB_BASE_URL}/tv/${showId}?api_key=${encodeURIComponent(apiKey)}`,
+                { signal },
+            );
+            if (!response.ok) return null;
+            const show = await response.json();
+            return show?.poster_path ? `${TMDB_POSTER_BASE_URL}${show.poster_path}` : null;
+        } catch {
+            showPosterCache.delete(showId);
+            return null;
+        }
+    })();
+
+    showPosterCache.set(showId, promise);
+    return promise;
 };
 
 // Returns null on any failure (including aborts): the UI falls back to the
@@ -33,24 +75,45 @@ export const fetchMovieMetadata = async (
         if (!response.ok) return null;
         const data = await response.json();
         const movie = data?.movie_results?.[0] ?? data?.tv_results?.[0];
-        if (!movie) return null;
+        if (movie) {
+            const releaseYear = Number.parseInt(
+                String(movie.release_date || movie.first_air_date || '').slice(0, 4),
+                10,
+            );
 
-        const releaseYear = Number.parseInt(
-            String(movie.release_date || movie.first_air_date || '').slice(0, 4),
-            10,
-        );
+            return {
+                id: imdbId,
+                title: movie.title || movie.name || '',
+                posterPath: movie.poster_path
+                    ? `${TMDB_POSTER_BASE_URL}${movie.poster_path}`
+                    : null,
+                backdropPath: movie.backdrop_path
+                    ? `${TMDB_BACKDROP_BASE_URL}${movie.backdrop_path}`
+                    : null,
+                overview: typeof movie.overview === 'string' ? movie.overview : '',
+                voteAverage: typeof movie.vote_average === 'number' ? movie.vote_average : 0,
+                releaseYear: Number.isInteger(releaseYear) ? releaseYear : 0,
+            };
+        }
+
+        const episode = data?.tv_episode_results?.[0];
+        if (!episode) return null;
+
+        const showPoster = typeof episode.show_id === 'number'
+            ? await fetchShowPoster(episode.show_id, apiKey, signal)
+            : null;
+        const fallbackStill = episode.still_path
+            ? `${TMDB_POSTER_BASE_URL}${episode.still_path}`
+            : null;
+        const releaseYear = Number.parseInt(String(episode.air_date || '').slice(0, 4), 10);
 
         return {
             id: imdbId,
-            title: movie.title || movie.name || '',
-            posterPath: movie.poster_path
-                ? `${TMDB_POSTER_BASE_URL}${movie.poster_path}`
-                : null,
-            backdropPath: movie.backdrop_path
-                ? `${TMDB_BACKDROP_BASE_URL}${movie.backdrop_path}`
-                : null,
-            overview: typeof movie.overview === 'string' ? movie.overview : '',
-            voteAverage: typeof movie.vote_average === 'number' ? movie.vote_average : 0,
+            title: episode.name || '',
+            posterPath: showPoster ?? fallbackStill,
+            backdropPath: fallbackStill,
+            overview: typeof episode.overview === 'string' ? episode.overview : '',
+            voteAverage: typeof episode.vote_average === 'number' ? episode.vote_average : 0,
             releaseYear: Number.isInteger(releaseYear) ? releaseYear : 0,
         };
     } catch {

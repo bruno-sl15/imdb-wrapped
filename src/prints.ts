@@ -48,7 +48,8 @@ export function paintPrint(
 
   const top = credit.trim() ? `${credit.trim().toUpperCase()} ${s.presents}` : s.defaultTop
   line(top, 58, '800 17px "DM Sans"', edition.light, 3, 475)
-  line(String(data.year), 180, '157px Anton', edition.light, -2)
+  const yearText = data.yearLabel || String(data.year)
+  line(yearText, 180, yearText.length > 4 ? '92px Anton' : '157px Anton', edition.light, -2)
 
   if (showStats) {
     const minutes = data.totalRuntime

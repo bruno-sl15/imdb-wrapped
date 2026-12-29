@@ -29,3 +29,6 @@ dist-ssr
 
 # Self-contained local build
 /imdb-wrapped.html
+
+# Local AI session handoff (untracked)
+HANDOFF.md

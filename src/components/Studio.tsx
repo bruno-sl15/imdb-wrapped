@@ -73,7 +73,7 @@ export function Studio({ data, rows, active }: { data: WrappedData; rows: IMDBRa
 
   function download() {
     canvas.current?.toBlob(blob => {
-      if (blob) downloadSlide(blob, 'my-' + data.year + '-' + edition.title.toLowerCase().replaceAll(' ', '-') + '.png')
+      if (blob) downloadSlide(blob, 'my-' + (data.year > 0 ? data.year : 'all-years') + '-' + edition.title.toLowerCase().replaceAll(' ', '-') + '.png')
       else setStatus('error')
     })
   }
@@ -122,7 +122,7 @@ export function Studio({ data, rows, active }: { data: WrappedData; rows: IMDBRa
         }}><RotateCcw size={15}/>{s.resetPoster}</button>
       </div>
       <div className="studio-sheet">
-        <canvas ref={canvas} aria-label={data.year + ' poster featuring ' + lineup.map(m => m.title).join(', ')}/>
+        <canvas ref={canvas} aria-label={data.yearLabel + ' poster featuring ' + lineup.map(m => m.title).join(', ')}/>
         <div className="print-actions">
           <button className="action primary" onClick={download} disabled={status !== 'ready'}><Download size={18}/>{s.savePoster}</button>
           <button className="action secondary" onClick={() => window.print()} disabled={status !== 'ready'}><Printer size={18}/>{s.printPdf}</button>

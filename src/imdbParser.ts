@@ -14,23 +14,147 @@ const normalizeHeader = (header: string): string =>
     header.replace(/\uFEFF/g, '').trim().toLowerCase().replace(/[\s_]+/g, '');
 
 const normalizeType = (type: string): string =>
-    type.trim().toLowerCase().replace(/[\s_-]+/g, '');
+    type
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[\s_-]+/g, '');
+
+export const ALL_YEARS = 0;
+
+const CATEGORY_ALIASES: Record<string, string> = {
+    // Movies: Filme + Filme para Televisão + Especial de TV
+    movie: 'movie',
+    feature: 'movie',
+    featurefilm: 'movie',
+    tvmovie: 'movie',
+    tvspecial: 'movie',
+    filme: 'movie',
+    filmes: 'movie',
+    filmeparatelevisao: 'movie',
+    filmedetelevisao: 'movie',
+    filmedetv: 'movie',
+    filmetv: 'movie',
+    telefilme: 'movie',
+    especialdetv: 'movie',
+    especialdetelevisao: 'movie',
+    especialparatelevisao: 'movie',
+    especialparaatelevisao: 'movie',
+    especialtv: 'movie',
+
+    // Series: Série de TV + Minissérie de televisão
+    tvseries: 'tvseries',
+    tvminiseries: 'tvseries',
+    miniseries: 'tvseries',
+    serie: 'tvseries',
+    series: 'tvseries',
+    seriedetv: 'tvseries',
+    seriedetelevisao: 'tvseries',
+    serietv: 'tvseries',
+    minisserie: 'tvseries',
+    minisseries: 'tvseries',
+    minisseriedetv: 'tvseries',
+    minisseriedetelevisao: 'tvseries',
+    minisserieparatelevisao: 'tvseries',
+    minisserietv: 'tvseries',
+
+    // Shorts: Curta + Vídeo
+    short: 'short',
+    shortfilm: 'short',
+    tvshort: 'short',
+    video: 'short',
+    musicvideo: 'short',
+    curta: 'short',
+    curtas: 'short',
+    curtametragem: 'short',
+    curtadetv: 'short',
+    curtadetelevisao: 'short',
+    curtaparatelevisao: 'short',
+    videoclipe: 'short',
+
+    // Episodes
+    tvepisode: 'tvepisode',
+    episodiodetv: 'tvepisode',
+    episodiodetelevisao: 'tvepisode',
+    episodiodeserie: 'tvepisode',
+    episodio: 'tvepisode',
+    episodios: 'tvepisode',
+    episodiosdetv: 'tvepisode',
+
+    // Other IMDb types
+    videogame: 'videogame',
+    jogodevideogame: 'videogame',
+    podcastseries: 'podcastseries',
+    podcast: 'podcastseries',
+    seriedepodcast: 'podcastseries',
+    podcastepisode: 'podcastepisode',
+    episodiodepodcast: 'podcastepisode',
+};
+
+export const normalizeTitleCategory = (type: string): string => {
+    const normalized = normalizeType(type);
+    if (!normalized || normalized === 'unknown') return 'Unknown';
+    if (CATEGORY_ALIASES[normalized]) return CATEGORY_ALIASES[normalized];
+    if (normalized.includes('episodio') || normalized.includes('episode')) {
+        return normalized.includes('podcast') ? 'podcastepisode' : 'tvepisode';
+    }
+    if (normalized.includes('minisserie') || normalized.includes('miniseries')) {
+        return 'tvseries';
+    }
+    if ((normalized.startsWith('serie') || normalized.includes('tvseries')) && !normalized.includes('podcast')) {
+        return 'tvseries';
+    }
+    if (normalized.includes('videogame') || normalized.includes('jogo')) {
+        return 'videogame';
+    }
+    if (normalized.includes('podcast')) {
+        return 'podcastseries';
+    }
+    if (normalized.includes('curta') || normalized.includes('short') || normalized.includes('video')) {
+        return 'short';
+    }
+    if (
+        normalized.includes('filme') ||
+        normalized.includes('movie') ||
+        normalized.includes('especial') ||
+        normalized.includes('special')
+    ) {
+        return 'movie';
+    }
+    return type.trim();
+};
 
 export const isEpisodeType = (type: string): boolean =>
-    normalizeType(type) === 'tvepisode';
+    normalizeTitleCategory(type) === 'tvepisode';
 
-export const isMovieType = (type: string): boolean => {
-    const normalized = normalizeType(type);
-    return normalized === 'movie' || normalized === 'tvmovie';
-};
+export const isMovieType = (type: string): boolean =>
+    normalizeTitleCategory(type) === 'movie';
 
-export const isSeriesType = (type: string): boolean => {
-    const normalized = normalizeType(type);
-    return normalized === 'tvseries' || normalized === 'tvminiseries';
-};
+export const isSeriesType = (type: string): boolean =>
+    normalizeTitleCategory(type) === 'tvseries';
 
-export const splitEpisodeTitle = (rawTitle: string): { seriesTitle: string; episodeTitle: string } => {
+export const splitEpisodeTitle = (
+    rawTitle: string,
+    knownSeries?: readonly string[],
+): { seriesTitle: string; episodeTitle: string } => {
     const trimmed = rawTitle.trim();
+    if (knownSeries && knownSeries.length > 0) {
+        const lower = trimmed.toLowerCase();
+        let bestMatch = '';
+        for (const series of knownSeries) {
+            const prefix = `${series.toLowerCase()}:`;
+            if (lower.startsWith(prefix) && series.length > bestMatch.length) {
+                bestMatch = series;
+            }
+        }
+        if (bestMatch) {
+            return {
+                seriesTitle: trimmed.slice(0, bestMatch.length).trim(),
+                episodeTitle: trimmed.slice(bestMatch.length + 1).trim(),
+            };
+        }
+    }
     const lastColon = trimmed.lastIndexOf(':');
     if (lastColon <= 0) {
         return { seriesTitle: trimmed, episodeTitle: '' };
@@ -43,10 +167,18 @@ export const splitEpisodeTitle = (rawTitle: string): { seriesTitle: string; epis
 
 export const applyTitleMode = (rows: IMDBRating[], useOriginal: boolean): IMDBRating[] => {
     if (!useOriginal) return rows;
+    const knownSeries = Array.from(
+        new Set(
+            rows
+                .filter((row) => isSeriesType(row.TitleType))
+                .map((row) => (row.OriginalTitle || row.Title).trim())
+                .filter(Boolean),
+        ),
+    );
     return rows.map((row) => {
         const title = row.OriginalTitle || row.Title;
         if (row.IsEpisode) {
-            const { seriesTitle, episodeTitle } = splitEpisodeTitle(title);
+            const { seriesTitle, episodeTitle } = splitEpisodeTitle(title, knownSeries);
             return { ...row, Title: title, SeriesTitle: seriesTitle, EpisodeTitle: episodeTitle };
         }
         return { ...row, Title: title };
@@ -165,6 +297,24 @@ export const parseIMDBCSV = (text: string): IMDBRating[] => {
         });
     }
 
+    const knownSeries = Array.from(
+        new Set(
+            entries
+                .filter((entry) => isSeriesType(entry.TitleType))
+                .map((entry) => entry.Title.trim())
+                .filter(Boolean),
+        ),
+    );
+    if (knownSeries.length > 0) {
+        for (const entry of entries) {
+            if (entry.IsEpisode) {
+                const split = splitEpisodeTitle(entry.Title, knownSeries);
+                entry.SeriesTitle = split.seriesTitle;
+                entry.EpisodeTitle = split.episodeTitle;
+            }
+        }
+    }
+
     return entries;
 };
 
@@ -180,13 +330,36 @@ export const getRatingYears = (ratings: IMDBRating[]): number[] => {
 const dedupeKey = (item: IMDBRating): string =>
     item.IsEpisode && item.SeriesTitle ? `series:${item.SeriesTitle.toLowerCase()}` : item.const;
 
-export const getWrappedData = (ratings: IMDBRating[], year: number): WrappedData | null => {
+export interface WrappedDataOptions {
+    episodeRows?: IMDBRating[];
+    includeEpisodeGenres?: boolean;
+}
+
+export const getWrappedData = (
+    ratings: IMDBRating[],
+    year: number,
+    options?: WrappedDataOptions,
+): WrappedData | null => {
+    const isAllYears = year === ALL_YEARS;
     const filtered = ratings.filter((rating) => {
         const date = parseLocalDate(rating.DateRated);
-        return date !== null && date.getFullYear() === year;
+        return date !== null && (isAllYears || date.getFullYear() === year);
     });
 
     if (filtered.length === 0) return null;
+
+    let minCheckinYear = Infinity;
+    let maxCheckinYear = -Infinity;
+    for (const r of filtered) {
+        const d = parseLocalDate(r.DateRated);
+        if (!d) continue;
+        const y = d.getFullYear();
+        if (y < minCheckinYear) minCheckinYear = y;
+        if (y > maxCheckinYear) maxCheckinYear = y;
+    }
+    const yearLabel = isAllYears
+        ? (minCheckinYear === maxCheckinYear ? String(minCheckinYear) : `${minCheckinYear}–${maxCheckinYear}`)
+        : String(year);
 
     const totalTitles = filtered.length;
     const ratedTitles = filtered.filter((r) => isValidUserRating(r.YourRating));
@@ -259,7 +432,7 @@ export const getWrappedData = (ratings: IMDBRating[], year: number): WrappedData
             ratingsDistribution[rating.YourRating] = (ratingsDistribution[rating.YourRating] || 0) + 1;
         }
 
-        const type = rating.TitleType || 'Unknown';
+        const type = normalizeTitleCategory(rating.TitleType);
         titleTypeDistribution[type] = (titleTypeDistribution[type] || 0) + 1;
 
         totalRuntime += runtime;
@@ -306,14 +479,14 @@ export const getWrappedData = (ratings: IMDBRating[], year: number): WrappedData
             uniqueSeries.add(rating.Title.trim().toLowerCase());
         }
 
-        if (typeof rating.Genres === 'string' && rating.Genres.trim() !== '') {
+        if ((!rating.IsEpisode || options?.includeEpisodeGenres) && typeof rating.Genres === 'string' && rating.Genres.trim() !== '') {
             rating.Genres.split(',').forEach((genre) => {
                 const trimmed = genre.trim();
                 if (trimmed !== '') genreCount[trimmed] = (genreCount[trimmed] || 0) + 1;
             });
         }
 
-        if (typeof rating.Directors === 'string' && rating.Directors.trim() !== '') {
+        if (isMovieType(rating.TitleType) && typeof rating.Directors === 'string' && rating.Directors.trim() !== '') {
             rating.Directors.split(',').forEach((director) => {
                 const trimmed = director.trim();
                 if (trimmed !== '') directorCount[trimmed] = (directorCount[trimmed] || 0) + 1;
@@ -322,7 +495,7 @@ export const getWrappedData = (ratings: IMDBRating[], year: number): WrappedData
 
         if (typeof rating.Year === 'number' && rating.Year > 0) {
             knownYearCount += 1;
-            if (rating.Year === year) sameYearReleasesCount += 1;
+            if (rating.Year === (isAllYears ? date.getFullYear() : year)) sameYearReleasesCount += 1;
             if (rating.Year < 2000) pre2000Count += 1;
 
             const decade = Math.floor(rating.Year / 10) * 10;
@@ -333,6 +506,38 @@ export const getWrappedData = (ratings: IMDBRating[], year: number): WrappedData
             if (!(newestTitle.Year > 0) || rating.Year > newestTitle.Year) newestTitle = rating;
         }
     });
+
+    if (episodesCount === 0 && options?.episodeRows?.length) {
+        for (const ep of options.episodeRows) {
+            if (!ep.IsEpisode) continue;
+            const date = parseLocalDate(ep.DateRated);
+            if (!date || (!isAllYears && date.getFullYear() !== year)) continue;
+            const seriesName = (ep.SeriesTitle || ep.Title || ep.const).trim();
+            if (!seriesName) continue;
+            const key = seriesName.toLowerCase();
+            const runtime = typeof ep.Runtime === 'number' && ep.Runtime > 0 ? ep.Runtime : 0;
+            const existing = seriesMap.get(key) ?? {
+                series: seriesName,
+                episodes: 0,
+                runtime: 0,
+                imdbSum: 0,
+                imdbCount: 0,
+                bestRated: null,
+            };
+            existing.episodes += 1;
+            existing.runtime += runtime;
+            if (hasImdbScore(ep.IMDbRating)) {
+                existing.imdbSum += ep.IMDbRating;
+                existing.imdbCount += 1;
+            }
+            if (isValidUserRating(ep.YourRating)) {
+                existing.bestRated = existing.bestRated === null
+                    ? ep.YourRating
+                    : Math.max(existing.bestRated, ep.YourRating);
+            }
+            seriesMap.set(key, existing);
+        }
+    }
 
     const rewatchCount = Object.values(constCount).reduce((sum, n) => sum + (n > 1 ? n - 1 : 0), 0);
 
@@ -425,6 +630,7 @@ export const getWrappedData = (ratings: IMDBRating[], year: number): WrappedData
 
     return {
         year,
+        yearLabel,
         totalTitles,
         ratedCount,
         averageRating,

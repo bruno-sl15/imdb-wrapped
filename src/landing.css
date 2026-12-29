@@ -90,6 +90,7 @@
 }
 .ticket-edition span { color: #ffc955; margin: 0 .65em; }
 .ticket-year { font: 400 29cqw/1.12 Anton, Impact, sans-serif; letter-spacing: -.02em; }
+.ticket-year.range { font-size: 15.5cqw; margin-top: 6cqw; }
 .ticket-stub {
   height: 21%;
   border-top: .48cqw dashed #82694480;
@@ -173,9 +174,6 @@
 .steps svg { display: inline; width: 14px; height: 14px; vertical-align: -1px; }
 .credits { gap: 10px; flex-wrap: wrap; justify-content: space-between; padding-block: 30px; font-size: 14px; color: var(--subtle); }
 .credits a { color: var(--ink); gap: 5px; }
-.credits .sponsor { border: 1px solid var(--rule); border-radius: 6px; padding: 7px 10px; font-weight: 700; }
-.credits .sponsor svg { color: #cf4877; }
-.credits .sponsor:hover { border-color: var(--accent); text-decoration: none; }
 .tmdb-credit { display: flex; align-items: center; gap: 10px; flex-basis: 100%; font-size: 12px; }
 .tmdb-credit img { display: block; width: 45px; height: auto; }
 
